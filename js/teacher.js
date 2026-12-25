@@ -50,7 +50,7 @@
           <div class="four"><label class="field"><span>Уақыты, минут</span><input type="number" min="1" max="300" data-s="minutes" value="${t.minutes}"></label><label class="field"><span>Өту шегі, %</span><input type="number" min="0" max="100" data-s="pass" value="${t.pass}"></label><label class="field"><span>Талпыныс саны</span><input type="number" min="0" max="50" data-s="attempts" value="${t.attempts}"><small>0 — шектеусіз</small></label>
           <label class="field"><span>Күйі</span><select id="status">${Object.keys(STATUS).map(k => `<option value="${k}" ${k === t.status ? 'selected' : ''}>${STATUS[k]}</option>`).join('')}</select><small>Студент тек ашық тестті көреді</small></label></div>
           <label class="check"><input type="checkbox" id="shuffle" ${t.shuffle ? 'checked' : ''}> Сұрақтар мен жауаптарды араластыру</label>
-          <div class="field"><span>Қай топтарға ашық</span><div class="chips">${all.map(g => `<label><input type="checkbox" data-g="${esc(g)}" ${t.groups.includes(g) ? 'checked' : ''}><span>${esc(g)}</span></label>`).join('')}<input id="addg" placeholder="Топ қосу, мысалы А-9-26" maxlength="30" aria-label="Топ қосу"><button class="btn small ghost" id="addgb">Қосу</button></div><small>Ешқайсысы белгіленбесе, барлық топқа ашық.</small></div></section>
+          <div class="field"><span>Қай топтарға ашық</span><div class="chips">${all.map(g => `<label><input type="checkbox" data-g="${esc(g)}" ${t.groups.includes(g) ? 'checked' : ''}><span>${esc(g)}</span></label>`).join('')}<input id="addg" placeholder="Топ қосу, мысалы А-9-26" maxlength="30" aria-label="Топ қосу"><button class="btn small ghost" id="addgb">Қосу</button></div><small>Тест ашық болса, осы топтар студентке тіркелу бетінде тізім болып шығады. Ешқайсысы белгіленбесе, тест барлық топқа ашық, студент тобын өзі жазады.</small></div></section>
         ${t.sections.map((s, si) => `<section class="sec"><div class="row"><input class="secname" data-sn="${si}" value="${esc(s.name)}" maxlength="100" aria-label="Бөлім атауы"><button class="btn small ghost bad" data-sd="${si}" ${t.sections.length < 2 ? 'hidden' : ''}>Бөлімді жою</button></div>
           ${t.questions.map((q, i) => q.sec !== s.id ? '' : `<div class="card q" data-q="${i}"><div class="row"><b>${++n}-сұрақ</b><span class="row"><label class="pts">Балл <input type="number" min="1" max="100" data-p value="${q.points}"></label><button class="btn small ghost bad" data-qd>Жою</button></span></div>
             <textarea data-t rows="2" maxlength="3000" placeholder="Сұрақ мәтіні" aria-label="Сұрақ мәтіні">${esc(q.text)}</textarea>
@@ -92,6 +92,7 @@
       $('xlin').onclick = () => $('xlfile').click();
       $('xlfile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) busy($('xlin'), () => importExcel(file)); };
       $('save').onclick = e => busy(e.currentTarget, async () => {
+        if ($('addg').value.trim()) addG(); // «Қосу» басылмай қалған топ жоғалмасын
         // Сұрақтар бөлім ретімен сақталады, сонда қате нөмірі беттегі нөмірмен сәйкес
         t.questions = t.sections.flatMap(s => t.questions.filter(q => q.sec === s.id));
         const r = await API.call('tSaveTest', { test: t }); dirty = false; toast('Тест сақталды.');

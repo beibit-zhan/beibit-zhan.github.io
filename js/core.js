@@ -53,15 +53,21 @@ var Core = (function () {
       if (!/^[0-9a-f]{64}$/.test(hash || '')) fail('Құпиясөз қате.');
       u.salt = db.uuid(); u.hash = sha256(u.salt + '|' + hash);
     }
-    // Топ бұрын басқаша жазылған болса, сол жазылуын алады
+    // Оқытушы тестке енгізген немесе бұрын тіркелген топ болса, сол жазылуын алады
     function canonGroup(g) {
       g = text(g, 30).toUpperCase().replace(/\s+/g, '');
       const k = groupKey(g);
       if (!k) fail('Топты жазыңыз.');
+      const named = db.all('tests').flatMap(t => t.groups).find(x => groupKey(x) === k);
+      if (named) return named;
       const same = find('users', u => u.role === 'student' && groupKey(u.group) === k);
       return same ? same.group : g;
     }
 
+    // Тіркелу беті үшін: ашық тесттердің атауы мен топтары (кірусіз көрінеді)
+    function catalog() {
+      return { tests: db.all('tests').filter(t => t.status === 'open').map(t => ({ id: t.id, title: t.title, groups: t.groups })).reverse() };
+    }
     function register(d) {
       const login = normLogin(d.login), role = d.role === 'teacher' ? 'teacher' : 'student';
       const surname = text(d.surname, 40), name = text(d.name, 40);
@@ -70,6 +76,10 @@ var Core = (function () {
       if (role === 'teacher') {
         const code = String(db.teacherCode() || '').trim();
         if (!code || text(d.code, 60) !== code) fail('Шақыру коды қате.');
+      }
+      if (role === 'student' && d.testId) {
+        const t = find('tests', x => x.id === d.testId);
+        if (!t || !allowed(t, { group: d.group })) fail('Бұл тест немесе топ енді ашық емес. Бетті жаңартып, қайта таңдаңыз.');
       }
       if (byLogin(login)) fail('Бұл логин бос емес. Басқасын таңдаңыз.');
       const u = { login, role, surname, name, group: role === 'student' ? canonGroup(d.group) : '', created: iso(db.now()), lastSeen: iso(db.now()) };
@@ -306,7 +316,7 @@ var Core = (function () {
     function tResetPass(d) { const s = student(d); setPass(s, d.hash); db.update('users', s); return { ok: true }; }
     function tDeleteStudent(d) { const s = student(d); db.replaceWhere('users', u => u.login === s.login, []); return { ok: true }; }
 
-    const actions = { register, login, changePass, home, start, save, submit, tTests, tTest, tSaveTest, tSetStatus, tDeleteTest, tStats, tDeleteAttempt, tStudents, tUpdateStudent, tResetPass, tDeleteStudent };
+    const actions = { catalog, register, login, changePass, home, start, save, submit, tTests, tTest, tSaveTest, tSetStatus, tDeleteTest, tStats, tDeleteAttempt, tStudents, tUpdateStudent, tResetPass, tDeleteStudent };
     return function handle(d) {
       if (!d || !Object.prototype.hasOwnProperty.call(actions, d.action)) fail('Белгісіз әрекет.');
       return actions[d.action](d);

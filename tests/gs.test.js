@@ -21,6 +21,7 @@ test('Code.gs толық цикл, Sheets түрлендірулеріне тө�
   ctx.setup(); sheets['Баптау'].d[0][1] = 'CODE';
   const call = d => { const r = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(d) } }).s); if (r.error) throw new Error(r.error); return r; };
   const { reg, T, id } = H.scenario(call);
+  A.equal(JSON.stringify(call({ action: 'catalog' }).tests), JSON.stringify([{ id, title: 'Т1', groups: ['A-9-26'] }]));
   const S = reg('stud', { group: '9-26' }), S1 = reg('007');
   A.throws(() => call({ action: 'start', token: S, testId: id }), /ашық емес/);
   const p = call({ action: 'start', token: S1, testId: id }).attempt;

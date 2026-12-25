@@ -7,7 +7,7 @@ test('тіркелу: код, қос логин, топ жазылуы', () => {
   A.throws(() => reg('x1x', { role: 'teacher', code: 'bad' }), /Шақыру коды/);
   reg('stud'); A.throws(() => reg('STUD'), /бос емес/);
   reg('stud2', { group: 'a 9–26' }); // латын a
-  A.equal(db.T.users.find(u => u.login === 'stud2').group, 'А-9-26');
+  A.equal(db.T.users.find(u => u.login === 'stud2').group, 'A-9-26'); // оқытушы жазған түрі
   A.throws(() => call({ action: 'login', login: 'stud', hash: 'x' }), /қате/);
   A.ok(call({ action: 'login', login: ' Stud ', hash: H.sha('stud') }).token);
 });
@@ -82,4 +82,14 @@ test('құпиясөз жаңарса, ескі сессия жарамсыз; �
 test('sha256.js Node нұсқасымен бірдей', () => {
   const s = require('../js/sha256.js');
   for (const x of ['', 'abc', 'Қазақша әріптер', 'a'.repeat(55), 'a'.repeat(56), 'ң'.repeat(200)]) A.equal(s(x), H.sha(x));
+});
+test('тіркелу тізімі: тек ашық тесттің атауы мен тобы, таңдалған топқа тіркеледі', () => {
+  const { call, reg, id, T, db } = setup();
+  A.deepEqual(call({ action: 'catalog' }), { tests: [{ id, title: 'Т1', groups: ['A-9-26'] }] });
+  const S = reg('stud', { testId: id, group: 'A-9-26' });
+  A.equal(call({ action: 'home', token: S }).tests[0].title, 'Т1');
+  reg('stud2', { group: 'а 9 26' }); A.equal(db.T.users.find(u => u.login === 'stud2').group, 'A-9-26');
+  A.throws(() => reg('stud3', { testId: id, group: 'Б-1' }), /ашық емес/);
+  call({ action: 'tSetStatus', token: T, id, status: 'closed' });
+  A.deepEqual(call({ action: 'catalog' }).tests, []); A.throws(() => reg('stud3', { testId: id, group: 'A-9-26' }), /ашық емес/);
 });
