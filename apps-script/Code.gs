@@ -60,7 +60,7 @@ var Core = (function () {
 
   // s — мәтін, n — сан, j — JSON
   const SCHEMA = {
-    users: { sheet: 'Пайдаланушылар', cols: { login: 's', role: 's', surname: 's', name: 's', group: 's', created: 's', lastSeen: 's', salt: 's', hash: 's' } },
+    users: { sheet: 'Пайдаланушылар', cols: { login: 's', role: 's', surname: 's', name: 's', group: 's', created: 's', lastSeen: 's', salt: 's', hash: 's', testId: 's' } },
     tests: { sheet: 'Тесттер', cols: { id: 's', owner: 's', title: 's', status: 's', minutes: 'n', pass: 'n', attempts: 'n', shuffle: 'n', groups: 'j', sections: 'j', created: 's', updated: 's', pick: 'n' } },
     questions: { sheet: 'Сұрақтар', cols: { id: 's', testId: 's', sec: 's', text: 's', options: 'j', correct: 'j', points: 'n' } },
     attempts: { sheet: 'Нәтижелер', cols: { id: 's', testId: 's', login: 's', fullname: 's', group: 's', started: 's', endsAt: 's', finished: 's', status: 's', reason: 's', exits: 'n', away: 'n', score: 'n', max: 'n', percent: 'n', passed: 'n', order: 'j', answers: 'j', detail: 'j', extra: 'n' } } // жаңа баған тек соңына қосылады
@@ -132,7 +132,7 @@ var Core = (function () {
         if (!t || !allowed(t, { group: d.group })) fail('Бұл тест немесе топ енді ашық емес. Бетті жаңартып, қайта таңдаңыз.');
       }
       if (byLogin(login)) fail('Бұл логин бос емес. Басқасын таңдаңыз.');
-      const u = { login, role, surname, name, group: role === 'student' ? canonGroup(d.group) : '', created: iso(db.now()), lastSeen: iso(db.now()) };
+      const u = { login, role, surname, name, group: role === 'student' ? canonGroup(d.group) : '', created: iso(db.now()), lastSeen: iso(db.now()), testId: role === 'student' ? text(d.testId, 40) : '' };
       setPass(u, d.hash);
       db.insert('users', u);
       return session(u);
@@ -380,19 +380,25 @@ var Core = (function () {
       db.replaceWhere('attempts', x => x.id === a.id, []);
       return { ok: true };
     }
+    // Педагогтің студенттері: тобы оның тестіне қосылған, оның тестін таңдап тіркелген немесе тапсырған
+    function mineOnly(u) {
+      const tests = db.all('tests').filter(t => t.owner === u.login), ids = new Set(tests.map(t => t.id));
+      const groups = new Set(tests.flatMap(t => t.groups).map(groupKey));
+      const took = new Set(db.all('attempts').filter(a => ids.has(a.testId)).map(a => a.login));
+      return s => s.role === 'student' && (groups.has(groupKey(s.group)) || ids.has(s.testId) || took.has(s.login));
+    }
     function tStudents(d) {
-      auth(d, 'teacher');
-      return { students: db.all('users').filter(u => u.role === 'student').map(u => Object.assign(pub(u), { created: u.created, lastSeen: u.lastSeen })) };
+      return { mine: true, students: db.all('users').filter(mineOnly(auth(d, 'teacher'))).map(u => Object.assign(pub(u), { created: u.created, lastSeen: u.lastSeen })) };
     }
     function student(d) {
-      auth(d, 'teacher');
-      return find('users', u => u.login === d.target && u.role === 'student') || fail('Студент табылмады.');
+      const mine = mineOnly(auth(d, 'teacher'));
+      return find('users', u => u.login === d.target && mine(u)) || fail('Студент табылмады.');
     }
     function tUpdateStudent(d) {
       const s = student(d);
       s.surname = text(d.surname, 40) || s.surname; s.name = text(d.name, 40) || s.name;
       if (groupKey(d.group) !== groupKey(s.group)) s.group = canonGroup(d.group);
-      db.update('users', s); return { ok: true };
+      db.update('users', s); return { ok: true, visible: mineOnly(auth(d, 'teacher'))(s) };
     }
     function tResetPass(d) { const s = student(d); setPass(s, d.hash); db.update('users', s); return { ok: true }; }
     function tDeleteStudent(d) { const s = student(d); db.replaceWhere('users', u => u.login === s.login, []); return { ok: true }; }

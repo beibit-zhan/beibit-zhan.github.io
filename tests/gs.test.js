@@ -28,7 +28,9 @@ test('Code.gs толық цикл, Sheets түрлендірулеріне тө�
   A.ok(p.questions[0].options.includes('1/2') && p.questions[0].options.includes('=2') && p.questions[0].text === '=1+1');
   call({ action: 'save', token: S1, attemptId: p.id, answers: H.right(p, ['=2', 'a', 'c']), exits: 1 });
   A.equal(call({ action: 'submit', token: S1, attemptId: p.id }).result.score, 4);
-  A.equal(call({ action: 'tStudents', token: T }).students.find(s => s.login === 'stud').group, '9-26');
+  const users = sheets['Пайдаланушылар'].d; A.equal(users.find(r => r[0] === 'stud')[4], '9-26'); // күнге айналмайды
+  users.forEach(r => r.length = 9); // testId бағаны жоқ ескі парақ
+  A.deepEqual(Array.from(call({ action: 'tStudents', token: T }).students, s => s.login), ['007']);
   // extra бағаны жоқ ескі парақ: нәтиже оқылады, рұқсат жазылады
   sheets['Нәтижелер'].d.forEach(r => r.length = 19); sheets['Тесттер'].d.forEach(r => r.length = 12); // pick бағаны да жоқ
   A.equal(call({ action: 'tTest', token: T, id }).test.pick, 0);
@@ -39,6 +41,7 @@ test('Code.gs толық цикл, Sheets түрлендірулеріне тө�
   const t = call({ action: 'tTest', token: T, id }).test; t.questions.pop(); call({ action: 'tSaveTest', token: T, test: t });
   A.equal(call({ action: 'tTest', token: T, id }).test.questions.length, 1);
   A.equal(call({ action: 'tStats', token: T }).attempts[0].exits, 1);
-  call({ action: 'tDeleteStudent', token: T, target: 'stud' }); A.ok(call({ action: 'home', token: S1 }).results.length === 1);
+  A.throws(() => call({ action: 'tDeleteStudent', token: T, target: 'stud' }), /табылмады/); reg('del');
+  call({ action: 'tDeleteStudent', token: T, target: 'del' }); A.ok(!users.some(r => r[0] === 'del')); A.ok(call({ action: 'home', token: S1 }).results.length === 1);
   call({ action: 'tDeleteTest', token: T, id }); A.equal(call({ action: 'tTests', token: T }).tests.length, 0);
 });

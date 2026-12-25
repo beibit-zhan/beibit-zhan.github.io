@@ -117,3 +117,20 @@ test('берілетін сұрақ саны: 100 сұрақтан 25, бөлі�
   A.equal(run(mk([3, 2], 0)).a.questions.length, 5); A.equal(run(mk([3, 2], 50)).a.questions.length, 5); A.equal(run(mk([3, 3, 3], 2)).a.questions.length, 2);
   const o = run(mk([50], 10, false)).a.questions.map(q => q.text); A.deepEqual(o, o.slice().sort());
 });
+test('студенттер тізімі: педагог тек өз тестінің студенттерін көреді және өзгертеді', () => {
+  const { call, reg, id, T, db } = setup(), T2 = reg('teach2', { role: 'teacher', code: 'CODE' });
+  const list = t => call({ action: 'tStudents', token: t }).students.map(s => s.login).sort();
+  const mk = (token, groups) => call({ action: 'tSaveTest', token, test: { title: 'Т2', status: 'open', minutes: 10, pass: 50, attempts: 1, groups, sections: [{ id: 's', name: 'С' }], questions: [{ sec: 's', text: 'q', options: ['a', 'b'], correct: [0] }] } }).id;
+  reg('mine', { testId: id }); reg('other', { group: 'Б-1' });
+  A.deepEqual(list(T), ['mine']); A.deepEqual(list(T2), []);           // тест құрмаған педагогке ешкім көрінбейді
+  const act = (token, target) => [['tUpdateStudent', { group: 'Б-1' }], ['tResetPass', { hash: H.sha('n') }], ['tDeleteStudent', {}]].forEach(([action, x]) => A.throws(() => call(Object.assign({ action, token, target }, x)), /табылмады/));
+  act(T2, 'mine'); act(T, 'other'); A.equal(db.T.users.length, 4);
+  const g = mk(T2, ['б 1']); A.deepEqual(list(T2), ['other']);          // топ жазылуы бөлек болса да
+  call({ action: 'tSetStatus', token: T2, id: g, status: 'closed' }); A.deepEqual(list(T2), ['other']);
+  const open = mk(T2, []); A.deepEqual(list(T2), ['other']);            // барлық топқа ашық тест бәрін ашып жібермейді
+  reg('free', { group: 'В-7', testId: open }); A.deepEqual(list(T2), ['free', 'other']); A.deepEqual(list(T), ['mine']);
+  const a = call({ action: 'start', token: call({ action: 'login', login: 'mine', hash: H.sha('mine') }).token, testId: open }).attempt; A.ok(a);
+  A.deepEqual(list(T2), ['free', 'mine', 'other']);                     // тестін тапсырған студент
+  A.equal(call({ action: 'tUpdateStudent', token: T, target: 'mine', group: 'Б-1' }).visible, true); // осы тестке тіркелген
+  A.equal(call({ action: 'tUpdateStudent', token: T2, target: 'other', group: 'Г-9' }).visible, false);
+});
