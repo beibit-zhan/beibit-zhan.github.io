@@ -1,0 +1,85 @@
+const { test } = require('node:test'), A = require('assert'), H = require('./helpers.js'), Core = require('../js/core.js');
+const setup = () => { const m = H.memory(); return Object.assign(m, H.scenario(m.call)); };
+const OK = ['=2', 'a', 'c'];
+
+test('тіркелу: код, қос логин, топ жазылуы', () => {
+  const { call, reg, db } = setup();
+  A.throws(() => reg('x1x', { role: 'teacher', code: 'bad' }), /Шақыру коды/);
+  reg('stud'); A.throws(() => reg('STUD'), /бос емес/);
+  reg('stud2', { group: 'a 9–26' }); // латын a
+  A.equal(db.T.users.find(u => u.login === 'stud2').group, 'А-9-26');
+  A.throws(() => call({ action: 'login', login: 'stud', hash: 'x' }), /қате/);
+  A.ok(call({ action: 'login', login: ' Stud ', hash: H.sha('stud') }).token);
+});
+test('рұқсат: студент оқытушы әрекетін жасай алмайды, жалған токен өтпейді', () => {
+  const { call, reg, id, T } = setup(), S = reg('stud');
+  for (const action of ['tTests', 'tTest', 'tStats', 'tStudents', 'tDeleteTest', 'tSaveTest']) A.throws(() => call({ action, token: S, id }), /рұқсат/);
+  A.throws(() => call({ action: 'home', token: S.replace('stud', 'teach') }), /Сессия/);
+  A.throws(() => call({ action: 'constructor' }), /Белгісіз/);
+  const T2 = reg('teach2', { role: 'teacher', code: 'CODE' });
+  A.throws(() => call({ action: 'tTest', token: T2, id }), /табылмады/);
+  A.equal(call({ action: 'tStats', token: T2 }).tests.length, 0);
+});
+test('дұрыс жауап студентке жіберілмейді, баллды сервер есептейді', () => {
+  const { call, reg, id, T } = setup(), S = reg('stud');
+  const p = call({ action: 'start', token: S, testId: id }).attempt;
+  A.ok(!JSON.stringify(p).includes('correct')); A.equal(p.left, 600000);
+  const r = call({ action: 'submit', token: S, attemptId: p.id, answers: H.right(p, OK) }).result;
+  A.deepEqual([r.score, r.max, r.percent, r.passed], [4, 4, 100, true]);
+  A.deepEqual(r.sections.map(s => s.max), [1, 3]);
+  const again = call({ action: 'submit', token: S, attemptId: p.id, answers: [] }).result;
+  A.equal(again.score, 4); A.equal(call({ action: 'tStats', token: T }).attempts.length, 1);
+  A.throws(() => call({ action: 'start', token: S, testId: id }), /таусылды/);
+});
+test('бірнеше дұрыс жауап толық сәйкессе ғана саналады', () => {
+  const { call, reg, id } = setup(), S = reg('stud'), p = call({ action: 'start', token: S, testId: id }).attempt;
+  A.equal(call({ action: 'submit', token: S, attemptId: p.id, answers: H.right(p, ['=2', 'a']) }).result.score, 1);
+});
+test('1 рет шығу — жалғасады, 2 рет — аяқталып, жауап сақталады; қайта кіру нөлдемейді', () => {
+  const { call, reg, id } = setup(), S = reg('stud'), p = call({ action: 'start', token: S, testId: id }).attempt, answers = H.right(p, OK);
+  A.ok(call({ action: 'save', token: S, attemptId: p.id, answers, exits: 1 }).ok);
+  A.equal(call({ action: 'start', token: S, testId: id }).attempt.exits, 1);
+  A.ok(call({ action: 'save', token: S, attemptId: p.id, exits: 0 }).ok);
+  const r = call({ action: 'save', token: S, attemptId: p.id, exits: 2 }).result;
+  A.equal(r.reason, 'exit'); A.equal(r.score, 4);
+});
+test('уақыты өткен талпыныс сақталған жауаппен жабылады', () => {
+  const { call, reg, id, T, db } = setup(), S = reg('stud'), p = call({ action: 'start', token: S, testId: id }).attempt;
+  call({ action: 'save', token: S, attemptId: p.id, answers: H.right(p, ['=2']) });
+  db.t += 600000 + Core.GRACE + 1;
+  A.equal(call({ action: 'submit', token: S, attemptId: p.id, answers: H.right(p, OK) }).result.score, 1);
+  const S2 = reg('stud2'), p2 = call({ action: 'start', token: S2, testId: id }).attempt; A.ok(p2);
+  db.t += 600000 + Core.GRACE + 1;
+  A.ok(call({ action: 'tStats', token: T }).attempts.every(a => a.status === 'done'));
+});
+test('топ рұқсаты, күй, тапсыру кезінде өзгертуге тыйым', () => {
+  const { call, reg, id, T } = setup(), S = reg('stud'), O = reg('other', { group: 'Б-1' });
+  A.equal(call({ action: 'home', token: O }).tests.length, 0);
+  A.throws(() => call({ action: 'start', token: O, testId: id }), /ашық емес/);
+  A.equal(call({ action: 'home', token: S }).tests.length, 1);
+  call({ action: 'start', token: S, testId: id });
+  const t = call({ action: 'tTest', token: T, id }).test;
+  A.throws(() => call({ action: 'tSaveTest', token: T, test: t }), /тапсырып жатқан/);
+  A.throws(() => call({ action: 'tDeleteTest', token: T, id }), /тапсырып жатқан/);
+});
+test('тестті сақтау: ID тұрақты, бос жауап алынады, қате хабарланады', () => {
+  const { call, T, id } = setup(), t = call({ action: 'tTest', token: T, id }).test, ids = t.questions.map(q => q.id);
+  t.questions[0].options.splice(0, 0, ' '); t.questions[0].correct = [2];
+  call({ action: 'tSaveTest', token: T, test: t });
+  const n = call({ action: 'tTest', token: T, id }).test;
+  A.deepEqual(n.questions.map(q => q.id), ids); A.deepEqual(n.questions[0].correct, [1]);
+  t.questions[0].correct = []; A.throws(() => call({ action: 'tSaveTest', token: T, test: t }), /1-сұрақ: дұрыс жауап/);
+});
+test('құпиясөз жаңарса, ескі сессия жарамсыз; топ ауысса, статистика жаңа топпен', () => {
+  const { call, reg, T, id } = setup(), S = reg('stud');
+  const p = call({ action: 'start', token: S, testId: id }).attempt; call({ action: 'submit', token: S, attemptId: p.id });
+  call({ action: 'tUpdateStudent', token: T, target: 'stud', group: 'Б-2' });
+  A.equal(call({ action: 'tStats', token: T }).attempts[0].group, 'Б-2');
+  call({ action: 'tResetPass', token: T, target: 'stud', hash: H.sha('new') });
+  A.throws(() => call({ action: 'home', token: S }), /Сессия/);
+  A.throws(() => call({ action: 'tResetPass', token: T, target: 'teach', hash: H.sha('n') }), /табылмады/);
+});
+test('sha256.js Node нұсқасымен бірдей', () => {
+  const s = require('../js/sha256.js');
+  for (const x of ['', 'abc', 'Қазақша әріптер', 'a'.repeat(55), 'a'.repeat(56), 'ң'.repeat(200)]) A.equal(s(x), H.sha(x));
+});

@@ -1,0 +1,36 @@
+// Жиналған Code.gs-ті жалған SpreadsheetApp-пен іске қосады
+const { test } = require('node:test'), A = require('assert'), fs = require('fs'), vm = require('vm'), crypto = require('crypto'), H = require('./helpers.js');
+test('Code.gs толық цикл, Sheets түрлендірулеріне төзімді', () => {
+  require('../tools/build.js');
+  const sheets = {}, props = {};
+  const mk = () => { const d = [], f = {}; let max = 5; return { d,
+    getLastRow: () => { let n = d.length; while (n && !(d[n - 1] || []).some(x => x !== '' && x !== undefined)) n--; return n; },
+    getMaxRows: () => max, insertRowsAfter: (_, n) => { max += n; }, setFrozenRows() { },
+    getRange(r, c, h = 1, w = 1) { A.ok(r + h - 1 <= max, 'тор сыртында'); const R = {
+      setNumberFormats(m) { m.forEach((x, i) => x.forEach((v, j) => f[(r + i) + ',' + (c + j)] = v)); return R; }, setFontWeight: () => R,
+      setValues(m) { A.equal(m.length, h); m.forEach((x, i) => { A.equal(x.length, w); d[r - 1 + i] = d[r - 1 + i] || []; x.forEach((v, j) => {
+        if (typeof v === 'string') { A.ok(!/^[=+]/.test(v), 'формула: ' + v); if (f[(r + i) + ',' + (c + j)] !== '@' && /^\d+[\/-]\d+/.test(v)) v = new Date(); }
+        d[r - 1 + i][c - 1 + j] = v; }); }); return R; },
+      getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => (d[r - 1 + i] || [])[c - 1 + j] ?? '')),
+      getValue: () => (d[r - 1] || [])[c - 1] ?? '', clearContent() { for (let i = 0; i < h; i++) d[r - 1 + i] = []; } }; return R; } }; };
+  const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => sheets[n] = mk() };
+  const ctx = vm.createContext({ SpreadsheetApp: { getActive: () => ss, flush() { } }, Logger: { log() { } }, LockService: { getScriptLock: () => ({ waitLock() { }, releaseLock() { } }) },
+    Utilities: { getUuid: () => crypto.randomUUID() }, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k], setProperty: (k, v) => props[k] = v }) },
+    ContentService: { MimeType: {}, createTextOutput: s => ({ s, setMimeType() { return this; } }) } });
+  vm.runInContext(fs.readFileSync(__dirname + '/../apps-script/Code.gs', 'utf8'), ctx);
+  ctx.setup(); sheets['Баптау'].d[0][1] = 'CODE';
+  const call = d => { const r = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(d) } }).s); if (r.error) throw new Error(r.error); return r; };
+  const { reg, T, id } = H.scenario(call);
+  const S = reg('stud', { group: '9-26' }), S1 = reg('007');
+  A.throws(() => call({ action: 'start', token: S, testId: id }), /ашық емес/);
+  const p = call({ action: 'start', token: S1, testId: id }).attempt;
+  A.ok(p.questions[0].options.includes('1/2') && p.questions[0].options.includes('=2') && p.questions[0].text === '=1+1');
+  call({ action: 'save', token: S1, attemptId: p.id, answers: H.right(p, ['=2', 'a', 'c']), exits: 1 });
+  A.equal(call({ action: 'submit', token: S1, attemptId: p.id }).result.score, 4);
+  A.equal(call({ action: 'tStudents', token: T }).students.find(s => s.login === 'stud').group, '9-26');
+  const t = call({ action: 'tTest', token: T, id }).test; t.questions.pop(); call({ action: 'tSaveTest', token: T, test: t });
+  A.equal(call({ action: 'tTest', token: T, id }).test.questions.length, 1);
+  A.equal(call({ action: 'tStats', token: T }).attempts[0].exits, 1);
+  call({ action: 'tDeleteStudent', token: T, target: 'stud' }); A.ok(call({ action: 'home', token: S1 }).results.length === 1);
+  call({ action: 'tDeleteTest', token: T, id }); A.equal(call({ action: 'tTests', token: T }).tests.length, 0);
+});
