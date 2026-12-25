@@ -33,6 +33,10 @@
 
 `A) … B) … Жауабы: B` түрі де оқылады. Бірнеше дұрыс жауап болуы мүмкін.
 
-## 4. Әзірлеушіге
+## 4. Нұсқаулықтар
+
+`help/student.html`, `help/teacher.html` және сол папкадағы PDF. Скриншоттар мен PDF жаңарту: `node tools/shots.js img`, `node tools/shots.js pdf`.
+
+## 5. Әзірлеушіге
 
 `js/core.js` немесе `apps-script/sheets.gs` өзгерсе: `node tools/build.js`. Тесттер: `node --test tests/*.test.js`.

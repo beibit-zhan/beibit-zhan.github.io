@@ -55,3 +55,4 @@ dialog{border:0;border-radius:16px;padding:24px;width:min(560px,calc(100vw - 24p
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .xl{margin-top:16px;display:grid;gap:12px}.errs{max-height:45vh;overflow:auto;padding-left:20px}.errs li{margin:4px 0}
 .nw{white-space:nowrap}.re{white-space:normal;min-width:150px}.re .btn{margin:2px 0 2px 6px}
+footer a{color:var(--rose)}body:has(.exam) footer{display:none} /* тест кезінде сілтеме басып, беттен шығып кетпеуі үшін */
