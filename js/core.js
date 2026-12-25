@@ -13,7 +13,7 @@ var Core = (function () {
     users: { sheet: 'Пайдаланушылар', cols: { login: 's', role: 's', surname: 's', name: 's', group: 's', created: 's', lastSeen: 's', salt: 's', hash: 's' } },
     tests: { sheet: 'Тесттер', cols: { id: 's', owner: 's', title: 's', status: 's', minutes: 'n', pass: 'n', attempts: 'n', shuffle: 'n', groups: 'j', sections: 'j', created: 's', updated: 's' } },
     questions: { sheet: 'Сұрақтар', cols: { id: 's', testId: 's', sec: 's', text: 's', options: 'j', correct: 'j', points: 'n' } },
-    attempts: { sheet: 'Нәтижелер', cols: { id: 's', testId: 's', login: 's', fullname: 's', group: 's', started: 's', endsAt: 's', finished: 's', status: 's', reason: 's', exits: 'n', away: 'n', score: 'n', max: 'n', percent: 'n', passed: 'n', order: 'j', answers: 'j', detail: 'j' } }
+    attempts: { sheet: 'Нәтижелер', cols: { id: 's', testId: 's', login: 's', fullname: 's', group: 's', started: 's', endsAt: 's', finished: 's', status: 's', reason: 's', exits: 'n', away: 'n', score: 'n', max: 'n', percent: 'n', passed: 'n', order: 'j', answers: 'j', detail: 'j', extra: 'n' } } // жаңа баған тек соңына қосылады
   };
 
   const LAT = 'ABCEHKMOPTXYI', CYR = 'АВСЕНКМОРТХУІ';
@@ -136,6 +136,9 @@ var Core = (function () {
       return { id: a.id, testId: a.testId, title: test ? test.title : '', finished: a.finished, score: a.score, max: a.max, percent: a.percent, passed: !!a.passed, reason: a.reason, exits: a.exits, sections: secs };
     }
 
+    // Оқытушы қайта тапсыруға рұқсат берген (extra) нәтиже талпыныс санына кірмейді
+    const used = list => list.filter(a => !a.extra).length;
+
     // ---------- студент ----------
     const allowed = (t, u) => t.status === 'open' && (!t.groups.length || t.groups.some(g => groupKey(g) === groupKey(u.group)));
     function home(d) {
@@ -146,7 +149,7 @@ var Core = (function () {
         tests: tests.filter(t => allowed(t, u)).map(t => ({
           id: t.id, title: t.title, minutes: t.minutes, pass: t.pass, attempts: t.attempts,
           sections: t.sections.map(s => s.name), count: qs.filter(q => q.testId === t.id).length,
-          used: mine.filter(a => a.testId === t.id).length, active: mine.some(a => a.testId === t.id && a.status === 'active')
+          used: used(mine.filter(a => a.testId === t.id)), active: mine.some(a => a.testId === t.id && a.status === 'active')
         })),
         results: mine.filter(a => a.status === 'done').map(a => result(a, tests.find(t => t.id === a.testId))).reverse()
       };
@@ -170,7 +173,7 @@ var Core = (function () {
         return { attempt: paper(live, test, qs) };
       }
       if (!allowed(test, u)) fail('Бұл тест сізге ашық емес.');
-      if (test.attempts && mine.length >= test.attempts) fail('Талпыныс саны таусылды.');
+      if (test.attempts && used(mine) >= test.attempts) fail('Талпыныс саны таусылды.');
       if (!qs.length) fail('Тестте сұрақ жоқ.');
       // Бөлімдер ретімен, бөлім ішінде сұрақтар мен жауаптар араласады
       const mix = test.shuffle ? shuffle : (x => x);
@@ -180,7 +183,7 @@ var Core = (function () {
       const a = {
         id: db.uuid(), testId: test.id, login: u.login, fullname: u.surname + ' ' + u.name, group: u.group,
         started: iso(now), endsAt: iso(now + test.minutes * 60000), finished: '', status: 'active', reason: '',
-        exits: 0, away: 0, score: 0, max: 0, percent: 0, passed: 0, order, answers: order.map(() => []), detail: []
+        exits: 0, away: 0, score: 0, max: 0, percent: 0, passed: 0, order, answers: order.map(() => []), detail: [], extra: 0
       };
       db.insert('attempts', a);
       return { attempt: paper(a, test, qs) };
@@ -285,17 +288,28 @@ var Core = (function () {
       const u = auth(d, 'teacher'), tests = db.all('tests').filter(t => t.owner === u.login), ids = new Set(tests.map(t => t.id));
       const users = {}; db.all('users').forEach(x => users[x.login] = x);
       return {
-        tests: tests.map(t => ({ id: t.id, title: t.title, pass: t.pass, sections: t.sections })),
+        tests: tests.map(t => ({ id: t.id, title: t.title, pass: t.pass, sections: t.sections, attempts: t.attempts, status: t.status })),
         questions: db.all('questions').filter(q => ids.has(q.testId)).map(q => ({ id: q.id, testId: q.testId, sec: q.sec, text: q.text })),
         attempts: sweep(db.all('attempts').filter(a => ids.has(a.testId))).map(a => {
           const x = users[a.login]; // студенттің қазіргі аты мен тобы
-          return { id: a.id, testId: a.testId, login: a.login, fullname: x ? x.surname + ' ' + x.name : a.fullname, group: x ? x.group : a.group, started: a.started, finished: a.finished, status: a.status, reason: a.reason, exits: a.exits, away: a.away, detail: a.detail };
+          return { id: a.id, testId: a.testId, login: a.login, fullname: x ? x.surname + ' ' + x.name : a.fullname, group: x ? x.group : a.group, started: a.started, finished: a.finished, status: a.status, reason: a.reason, exits: a.exits, away: a.away, detail: a.detail, extra: !!a.extra };
         })
       };
     }
-    function tDeleteAttempt(d) {
+    function ownAttempt(d) {
       const u = auth(d, 'teacher'), a = find('attempts', x => x.id === d.attemptId);
       if (!a || !find('tests', t => t.id === a.testId && t.owner === u.login)) fail('Нәтиже табылмады.');
+      return a;
+    }
+    // Нәтиже сақталады, бірақ студентке тағы бір талпыныс беріледі (allow: false — рұқсатты қайтару)
+    function tAllowRetake(d) {
+      const a = ownAttempt(d);
+      if (a.status !== 'done') fail('Студент тестті әлі аяқтаған жоқ.');
+      a.extra = d.allow === false ? 0 : 1; db.update('attempts', a);
+      return { ok: true };
+    }
+    function tDeleteAttempt(d) {
+      const a = ownAttempt(d);
       db.replaceWhere('attempts', x => x.id === a.id, []);
       return { ok: true };
     }
@@ -316,7 +330,7 @@ var Core = (function () {
     function tResetPass(d) { const s = student(d); setPass(s, d.hash); db.update('users', s); return { ok: true }; }
     function tDeleteStudent(d) { const s = student(d); db.replaceWhere('users', u => u.login === s.login, []); return { ok: true }; }
 
-    const actions = { catalog, register, login, changePass, home, start, save, submit, tTests, tTest, tSaveTest, tSetStatus, tDeleteTest, tStats, tDeleteAttempt, tStudents, tUpdateStudent, tResetPass, tDeleteStudent };
+    const actions = { catalog, register, login, changePass, home, start, save, submit, tTests, tTest, tSaveTest, tSetStatus, tDeleteTest, tStats, tAllowRetake, tDeleteAttempt, tStudents, tUpdateStudent, tResetPass, tDeleteStudent };
     return function handle(d) {
       if (!d || !Object.prototype.hasOwnProperty.call(actions, d.action)) fail('Белгісіз әрекет.');
       return actions[d.action](d);

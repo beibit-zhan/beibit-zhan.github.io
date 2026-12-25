@@ -93,3 +93,14 @@ test('тіркелу тізімі: тек ашық тесттің атауы м�
   call({ action: 'tSetStatus', token: T, id, status: 'closed' });
   A.deepEqual(call({ action: 'catalog' }).tests, []); A.throws(() => reg('stud3', { testId: id, group: 'A-9-26' }), /ашық емес/);
 });
+test('қайта тапсыру: рұқсат бір талпыныс береді, ескі нәтиже сақталады, қайтаруға болады', () => {
+  const { call, reg, id, T } = setup(), S = reg('stud'), start = () => call({ action: 'start', token: S, testId: id }).attempt;
+  const p = start(); A.throws(() => call({ action: 'tAllowRetake', token: T, attemptId: p.id }), /аяқтаған жоқ/);
+  call({ action: 'submit', token: S, attemptId: p.id, answers: H.right(p, OK) }); A.throws(start, /таусылды/);
+  A.throws(() => call({ action: 'tAllowRetake', token: S, attemptId: p.id }), /рұқсат/);
+  A.throws(() => call({ action: 'tAllowRetake', token: reg('teach2', { role: 'teacher', code: 'CODE' }), attemptId: p.id }), /табылмады/);
+  call({ action: 'tAllowRetake', token: T, attemptId: p.id }); call({ action: 'tAllowRetake', token: T, attemptId: p.id, allow: false }); A.throws(start, /таусылды/);
+  call({ action: 'tAllowRetake', token: T, attemptId: p.id }); A.equal(call({ action: 'home', token: S }).tests[0].used, 0);
+  const p2 = start(); A.equal(p2.exits, 0); call({ action: 'submit', token: S, attemptId: p2.id }); A.throws(start, /таусылды/);
+  A.deepEqual(call({ action: 'home', token: S }).results.map(r => r.score), [0, 4]);
+});

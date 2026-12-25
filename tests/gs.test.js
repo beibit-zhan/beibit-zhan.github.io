@@ -29,6 +29,12 @@ test('Code.gs толық цикл, Sheets түрлендірулеріне тө�
   call({ action: 'save', token: S1, attemptId: p.id, answers: H.right(p, ['=2', 'a', 'c']), exits: 1 });
   A.equal(call({ action: 'submit', token: S1, attemptId: p.id }).result.score, 4);
   A.equal(call({ action: 'tStudents', token: T }).students.find(s => s.login === 'stud').group, '9-26');
+  // extra бағаны жоқ ескі парақ: нәтиже оқылады, рұқсат жазылады
+  sheets['Нәтижелер'].d.forEach(r => r.length = 19);
+  A.throws(() => call({ action: 'start', token: S1, testId: id }), /таусылды/);
+  call({ action: 'tAllowRetake', token: T, attemptId: p.id });
+  const p2 = call({ action: 'start', token: S1, testId: id }).attempt; A.notEqual(p2.id, p.id);
+  call({ action: 'submit', token: S1, attemptId: p2.id }); call({ action: 'tDeleteAttempt', token: T, attemptId: p2.id });
   const t = call({ action: 'tTest', token: T, id }).test; t.questions.pop(); call({ action: 'tSaveTest', token: T, test: t });
   A.equal(call({ action: 'tTest', token: T, id }).test.questions.length, 1);
   A.equal(call({ action: 'tStats', token: T }).attempts[0].exits, 1);

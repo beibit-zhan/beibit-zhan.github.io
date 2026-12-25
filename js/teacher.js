@@ -128,6 +128,15 @@
     draw();
   }
 
+  // Қайта тапсыру: рұқсат беру батырмасы немесе қазіргі күйі
+  function retake(a) {
+    const t = stats.tests.find(x => x.id === a.testId), mine = stats.attempts.filter(x => x.testId === a.testId && x.login === a.login);
+    if (t.attempts === undefined) return ''; // серверде ескі код
+    if (a.extra) return mine.some(x => x.started > a.started) ? '<small>Қайта тапсырды</small>' : `<span class="tag ok">Рұқсат берілді</span> <button class="link" data-re="${a.id}" data-off>Қайтару</button>`;
+    if (!t.attempts || mine.filter(x => !x.extra).length < t.attempts) return '<small>Талпынысы бар</small>';
+    return `<button class="btn small ghost" data-re="${a.id}">Қайта рұқсат</button>`;
+  }
+
   // ---------- статистика ----------
   function statPage() { load('tStats', {}, r => { stats = r; if (!r.tests.some(t => t.id === f.test)) f.test = ''; drawStats(); }); }
   const bars = (rows, name) => rows.length ? `<div class="bars">${rows.map(r => `<div><span>${esc(r.name)}${r.test && !f.test ? ` <small>${esc(r.test)}</small>` : ''}${r.n ? ` <small>${r.n} нәтиже</small>` : ''}</span><b>${r.avg}%</b><i class="bar" role="img" aria-label="${esc(r.name)}: ${r.avg}%"><i style="width:${r.avg}%"></i></i></div>`).join('')}</div>` : `<p class="dim">${name}</p>`;
@@ -145,11 +154,20 @@
       <div class="kpi"><div><b>${r.rows.length}</b>нәтиже</div><div><b>${r.students}</b>студент</div><div><b>${r.avg}%</b>орташа</div><div><b>${r.pass}%</b>өткендер</div><div><b>${r.stopped}</b>беттен шығып тоқтаған</div>${live ? `<div><b>${live}</b>қазір тапсыруда</div>` : ''}</div>
       ${r.rows.length ? `<div class="two"><section class="card"><h2>Топтар</h2>${bars(r.groups, '')}</section><section class="card"><h2>Бөлімдер</h2>${bars(r.sections, 'Дерек жоқ.')}</section></div>
       ${r.hard.length ? `<section class="card"><h2>Ең қиын сұрақтар</h2><ol class="hard">${r.hard.map(q => `<li><span>${esc(q.text)}</span><b>${q.ok}%</b></li>`).join('')}</ol><small class="dim">Пайыз — дұрыс жауап бергендер үлесі.</small></section>` : ''}
-      <h2>Нәтижелер</h2><div class="scroll"><table><thead><tr><th>Студент</th><th>Топ</th><th>Тест</th><th class="num">Балл</th><th class="num">%</th><th>Нәтиже</th><th>Беттен шығу</th><th>Аяқтаған уақыты</th><th></th></tr></thead><tbody>${r.rows.map(a => `<tr><td>${esc(a.fullname)}</td><td>${esc(a.group)}</td><td>${esc(a.title)}</td><td class="num">${a.score}/${a.max}</td><td class="num"><b>${a.percent}</b></td><td><span class="tag ${a.passed ? 'ok' : 'no'}">${a.passed ? 'Өтті' : 'Өтпеді'}</span></td><td>${a.exits ? `${a.exits} рет, ${a.away} с` : '—'}${a.reason ? `<br><small>${UI.REASON[a.reason]}</small>` : ''}</td><td>${date(a.finished)}</td><td><button class="btn small ghost bad" data-del="${a.id}">Жою</button></td></tr>`).join('')}</tbody></table></div>`
+      <h2>Нәтижелер</h2><div class="scroll"><table><thead><tr><th>Студент</th><th>Топ</th><th>Тест</th><th class="num">Балл</th><th class="num">%</th><th>Нәтиже</th><th>Беттен шығу</th><th>Аяқтаған уақыты</th><th></th></tr></thead><tbody>${r.rows.map(a => `<tr><td>${esc(a.fullname)}</td><td class="nw">${esc(a.group)}</td><td>${esc(a.title)}</td><td class="num">${a.score}/${a.max}</td><td class="num"><b>${a.percent}</b></td><td><span class="tag ${a.passed ? 'ok' : 'no'}">${a.passed ? 'Өтті' : 'Өтпеді'}</span></td><td>${a.exits ? `${a.exits} рет, ${a.away} с` : '—'}${a.reason ? `<br><small>${UI.REASON[a.reason]}</small>` : ''}</td><td>${date(a.finished)}</td><td class="acts re">${retake(a)} <button class="btn small ghost bad" data-del="${a.id}">Жою</button></td></tr>`).join('')}</tbody></table></div>`
         : `<div class="empty"><p>${s.attempts.length ? 'Бұл сүзгі бойынша нәтиже жоқ. Басқа тест, бөлім немесе топ таңдаңыз.' : 'Әзірге ешкім тест тапсырған жоқ.'}</p></div>`}`;
     view().querySelectorAll('[data-f]').forEach(x => x.onchange = () => { f[x.dataset.f] = x.value; if (x.dataset.f === 'test') f.sec = ''; drawStats(); const y = view().querySelector(`[data-f="${x.dataset.f}"]`); y && y.focus(); });
     document.getElementById('ref').onclick = statPage;
     document.getElementById('csv').onclick = () => UI.download(Stats.csv(r.rows, UI.REASON), 'test-natijeleri.csv', 'text/csv;charset=utf-8');
+    view().querySelectorAll('[data-re]').forEach(b => b.onclick = async () => {
+      const a = s.attempts.find(x => x.id === b.dataset.re), t = s.tests.find(x => x.id === a.testId), allow = !('off' in b.dataset);
+      if (allow && !await UI.confirm('Қайта тапсыруға рұқсат бересіз бе?', `${a.fullname} «${t.title}» тестін тағы бір рет тапсыра алады. Қазіргі нәтижесі сақталады.`, 'Рұқсат беру')) return;
+      busy(b, async () => {
+        await API.call('tAllowRetake', { attemptId: a.id, allow }); a.extra = allow;
+        toast(!allow ? 'Рұқсат қайтарылды.' : t.status === 'open' ? 'Рұқсат берілді. Студент бетін жаңартса, «Бастау» батырмасы шығады.' : 'Рұқсат берілді. Тест қазір жабық: студент кіруі үшін оны «Тесттер» бетінде ашыңыз.');
+        drawStats();
+      });
+    });
     view().querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const a = r.rows.find(x => x.id === b.dataset.del);
       if (await UI.confirm('Нәтижені жоясыз ба?', `${a.fullname}, «${a.title}»: ${a.percent}%. Жойылған соң студентке бір талпыныс қайтарылады.`, 'Жою', true)) busy(b, async () => { await API.call('tDeleteAttempt', { attemptId: a.id }); s.attempts = s.attempts.filter(x => x.id !== a.id); toast('Нәтиже жойылды.'); drawStats(); });
