@@ -58,6 +58,7 @@
             <button class="link" data-oa>+ Жауап қосу</button></div>`).join('')}
           <button class="btn ghost" data-qa="${s.id}">+ Сұрақ қосу</button></section>`).join('')}
         <div class="row start"><button class="btn ghost" id="addsec">+ Бөлім қосу</button><button class="btn ghost" id="import">Мәтіннен қосу</button></div>
+        <section class="card xl"><div><h3>Сұрақтарды Excel арқылы қосу</h3><p class="dim">Үлгіні жүктеп алыңыз, толтырып сақтаңыз, содан кейін осы жерге қайта жүктеңіз.</p></div><div class="row start"><button class="btn ghost" id="xltpl">1. Үлгіні жүктеп алу</button><button class="btn ghost" id="xlin">2. Толтырылған файлды қосу</button><input type="file" id="xlfile" accept=".xlsx" hidden></div></section>
         <div class="savebar"><span>${t.sections.length} бөлім, ${t.questions.length} сұрақ. Дұрыс жауаптың жанына белгі қойыңыз.</span><button class="btn" id="save">Сақтау</button></div>`;
       const $ = id => document.getElementById(id), re = foc => { touch(); draw(foc); };
       $('back').onclick = async () => { if (await canLeave()) list(); };
@@ -87,6 +88,9 @@
       view().querySelectorAll('[data-qa]').forEach(b => b.onclick = () => { t.questions.push(blank(b.dataset.qa)); re(`[data-q="${t.questions.length - 1}"] [data-t]`); });
       $('addsec').onclick = () => { t.sections.push({ id: crypto.randomUUID(), name: (t.sections.length + 1) + '-бөлім' }); re(`[data-sn="${t.sections.length - 1}"]`); };
       $('import').onclick = importText;
+      $('xltpl').onclick = () => UI.download(Xlsx.template(), 'test-suraqtary-ulgi.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      $('xlin').onclick = () => $('xlfile').click();
+      $('xlfile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) busy($('xlin'), () => importExcel(file)); };
       $('save').onclick = e => busy(e.currentTarget, async () => {
         // Сұрақтар бөлім ретімен сақталады, сонда қате нөмірі беттегі нөмірмен сәйкес
         t.questions = t.sections.flatMap(s => t.questions.filter(q => q.sec === s.id));
@@ -102,12 +106,23 @@
           ta.oninput = () => { const p = parseQuestions(ta.value), n = p.sections.reduce((s, x) => s + x.questions.length, 0); ok.disabled = !n || p.errors.length > 0; pv.innerHTML = `Оқылған сұрақ: ${n}${p.errors.length ? '<br>' + p.errors.slice(0, 5).map(esc).join('<br>') : ''}`; };
         });
       if (!r) return;
-      parseQuestions(r.f.src).sections.forEach(s => {
-        let sec = s.name ? t.sections.find(x => x.name.trim() === s.name) : t.sections[t.sections.length - 1];
+      add(parseQuestions(r.f.src).sections);
+    }
+    async function importExcel(file) {
+      const r = await Xlsx.read(await file.arrayBuffer());
+      if (!r.count) return toast('Файлда сұрақ жоқ. «Сұрақтар» парағын толтырып, сақтап, қайта жүктеңіз.', true);
+      if (r.errors.length) return void await UI.dialog(`<h2>Файлда қате бар</h2><p>Ешбір сұрақ қосылған жоқ. Мына жолдарды түзетіп, файлды сақтап, қайта жүктеңіз:</p><ul class="errs">${r.errors.slice(0, 50).map(x => `<li>${esc(x)}</li>`).join('')}</ul>${r.errors.length > 50 ? `<p>Тағы ${r.errors.length - 50} қате бар.</p>` : ''}`, [{ t: 'Түсінікті', v: 'ok' }]);
+      add(r.sections);
+    }
+    // Оқылған сұрақтарды тестке қосады: аты бірдей бөлім болса, соған
+    function add(list) {
+      let n = 0;
+      list.forEach(s => {
+        let sec = s.name ? t.sections.find(x => x.name.trim().toLowerCase() === s.name.toLowerCase()) : t.sections[t.sections.length - 1];
         if (!sec) { const one = t.sections[0]; if (t.sections.length === 1 && !t.questions.length) { one.name = s.name; sec = one; } else t.sections.push(sec = { id: crypto.randomUUID(), name: s.name }); }
-        s.questions.forEach(q => t.questions.push(Object.assign({ sec: sec.id, points: 1 }, q)));
+        s.questions.forEach(q => { n++; t.questions.push(Object.assign({ sec: sec.id, points: 1 }, q)); });
       });
-      dirty = true; draw();
+      dirty = true; draw(); toast(`${n} сұрақ қосылды. Тексеріп, «Сақтау» батырмасын басыңыз.`);
     }
     draw();
   }
@@ -133,7 +148,7 @@
         : `<div class="empty"><p>${s.attempts.length ? 'Бұл сүзгі бойынша нәтиже жоқ. Басқа тест, бөлім немесе топ таңдаңыз.' : 'Әзірге ешкім тест тапсырған жоқ.'}</p></div>`}`;
     view().querySelectorAll('[data-f]').forEach(x => x.onchange = () => { f[x.dataset.f] = x.value; if (x.dataset.f === 'test') f.sec = ''; drawStats(); const y = view().querySelector(`[data-f="${x.dataset.f}"]`); y && y.focus(); });
     document.getElementById('ref').onclick = statPage;
-    document.getElementById('csv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Stats.csv(r.rows, UI.REASON)], { type: 'text/csv;charset=utf-8' })); a.download = 'test-natijeleri.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+    document.getElementById('csv').onclick = () => UI.download(Stats.csv(r.rows, UI.REASON), 'test-natijeleri.csv', 'text/csv;charset=utf-8');
     view().querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const a = r.rows.find(x => x.id === b.dataset.del);
       if (await UI.confirm('Нәтижені жоясыз ба?', `${a.fullname}, «${a.title}»: ${a.percent}%. Жойылған соң студентке бір талпыныс қайтарылады.`, 'Жою', true)) busy(b, async () => { await API.call('tDeleteAttempt', { attemptId: a.id }); s.attempts = s.attempts.filter(x => x.id !== a.id); toast('Нәтиже жойылды.'); drawStats(); });

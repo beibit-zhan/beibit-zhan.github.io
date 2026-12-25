@@ -31,5 +31,6 @@
   const date = s => { const d = new Date(s); return s && !isNaN(d) ? d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'; };
   const loading = () => { root().innerHTML = '<div class="loading" role="status">Жүктелуде…</div>'; };
   const REASON = { exit: 'Беттен шыққаны үшін тоқтатылды', time: 'Уақыт бітті' };
-  window.UI = { esc, root, toast, busy, dialog, confirm, date, loading, REASON };
+  function download(data, name, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+  window.UI = { download, esc, root, toast, busy, dialog, confirm, date, loading, REASON };
 })();
