@@ -40,7 +40,7 @@
 
   // ---------- редактор ----------
   function editor(t, groups) {
-    const blank = sec => ({ sec, text: '', options: ['', '', '', ''], correct: [], points: 1 });
+    const blank = sec => ({ sec, text: '', options: ['', '', '', '', ''], correct: [], points: 1 });
     const touch = () => { dirty = true; };
     const all = Array.from(new Set(groups.concat(t.groups))).sort();
     function draw(focus) {
@@ -101,7 +101,7 @@
       if (focus) { const x = view().querySelector(focus); if (x) x.focus(); }
     }
     async function importText() {
-      const r = await UI.dialog(`<h2>Сұрақтарды мәтіннен қосу</h2><p># — бөлім, + — дұрыс жауап, - — бұрыс жауап. «A) … B) … Жауабы: B» түрі де оқылады.</p><textarea name="src" rows="14" placeholder="# Бірінші бөлім&#10;1. Қазақстанның астанасы қай қала?&#10;+ Астана&#10;- Алматы&#10;- Шымкент" aria-label="Сұрақтар мәтіні"></textarea><p class="dim" id="pv">Мәтінді қойыңыз.</p>`,
+      const r = await UI.dialog(`<h2>Сұрақтарды мәтіннен қосу</h2><p># — бөлім, + — дұрыс жауап, - — бұрыс жауап. «A) … B) … Жауабы: B» түрі де оқылады.</p><textarea name="src" rows="14" placeholder="# Бірінші бөлім&#10;1. Қазақстанның астанасы қай қала?&#10;+ Астана&#10;- Алматы&#10;- Шымкент&#10;- Ақтау&#10;- Атырау" aria-label="Сұрақтар мәтіні"></textarea><p class="dim" id="pv">Мәтінді қойыңыз.</p>`,
         [{ t: 'Болдырмау', v: null, c: 'ghost' }, { t: 'Қосу', v: 'ok' }], d => {
           const ta = d.querySelector('textarea'), pv = d.querySelector('#pv'), ok = d.querySelector('[type=submit]'); ok.disabled = true;
           ta.oninput = () => { const p = parseQuestions(ta.value), n = p.sections.reduce((s, x) => s + x.questions.length, 0); ok.disabled = !n || p.errors.length > 0; pv.innerHTML = `Оқылған сұрақ: ${n}${p.errors.length ? '<br>' + p.errors.slice(0, 5).map(esc).join('<br>') : ''}`; };

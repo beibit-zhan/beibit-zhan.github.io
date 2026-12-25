@@ -17,3 +17,7 @@ test('қателер жол нөмірімен', async () => {
   A.equal(r.errors.length, 7); A.equal(r.sections.length, 0); A.match(r.errors[0], /^2-жол: кемінде екі/); A.match(r.errors[3], /«Б» түсініксіз/); A.match(r.errors[4], /датаға/);
 });
 test('бөтен файл', async () => { await A.rejects(X.read(new ArrayBuffer(50)), /xlsx файл емес/); await A.rejects(X.read(ab(X.zip({ a: 'b' }))), /Excel кітабы емес/); });
+test('үлгіде 5 жауап бағаны бар, F жоқ', () => {
+  const s = new TextDecoder().decode(X.template()), head = /<row r="1">(.*?)<\/row>/.exec(s.slice(s.indexOf('ySplit')))[1].replace(/<[^>]*>/g, '|').split('|').filter(Boolean);
+  A.deepEqual(head, ['Бөлім', 'Сұрақ', 'A', 'B', 'C', 'D', 'E', 'Дұрыс жауап', 'Балл']);
+});

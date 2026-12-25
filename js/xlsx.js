@@ -1,17 +1,17 @@
 // Сұрақтардың Excel үлгісі (.xlsx) және толтырылған файлды оқу. Сыртқы кітапхана қолданылмайды.
 var Xlsx = (function () {
-  const HEAD = ['Бөлім', 'Сұрақ', 'A', 'B', 'C', 'D', 'E', 'F', 'Дұрыс жауап', 'Балл'];
+  const HEAD = ['Бөлім', 'Сұрақ', 'A', 'B', 'C', 'D', 'E', 'Дұрыс жауап', 'Балл'];
   const HELP = [
     ['Толтыру нұсқаулығы'],
     ['1. «Сұрақтар» парағын толтырыңыз. Бір жол — бір сұрақ. Баған атауларын өзгертпеңіз.'],
     ['2. Бөлім: бос қалса, алдыңғы жолдың бөлімі алынады.'],
-    ['3. A–F: жауап нұсқалары. Кемінде екеуін толтырыңыз, қалғаны бос тұра береді.'],
+    ['3. A–E: 5 жауап нұсқасы. Нұсқа азырақ болса, қалған баған бос тұра береді (кемінде екеуі керек).'],
     ['4. Дұрыс жауап: әрпін жазыңыз, мысалы B. Бірнешеу болса: A, C.'],
     ['5. Балл: бос қалса, 1 балл.'],
     ['6. Файлды .xlsx түрінде сақтап, сайттағы «Excel-ден қосу» батырмасымен жүктеңіз.'],
     [], ['Мысал (бұл парақ сайтқа жүктелмейді):'], HEAD,
-    ['Желілер', 'LAN деген не?', 'Жергілікті желі', 'Ғаламдық желі', 'Бағдарлама', '', '', '', 'A', '1'],
-    ['', 'Қайсысы браузер?', 'Chrome', 'Excel', 'Firefox', 'Word', '', '', 'A, C', '2']
+    ['Желілер', 'LAN деген не?', 'Жергілікті желі', 'Ғаламдық желі', 'Браузер', 'Файл', 'Принтер', 'A', '1'],
+    ['', 'Қайсысы браузер?', 'Chrome', 'Excel', 'Firefox', 'Word', 'Paint', 'A, C', '2']
   ];
 
   // ---------- ZIP ----------
@@ -68,8 +68,8 @@ var Xlsx = (function () {
       'xl/workbook.xml': `${XML}<workbook ${NS} xmlns:r="${rel}"><sheets><sheet name="Сұрақтар" sheetId="1" r:id="rId1"/><sheet name="Нұсқаулық" sheetId="2" r:id="rId2"/></sheets></workbook>`,
       'xl/_rels/workbook.xml.rels': `${XML}<Relationships xmlns="${pk}relationships"><Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${rel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="${rel}/styles" Target="styles.xml"/></Relationships>`,
       'xl/styles.xml': `${XML}<styleSheet ${NS}><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1C2340"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>`,
-      'xl/worksheets/sheet1.xml': `${XML}<worksheet ${NS}><sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols([20, 50, 22, 22, 22, 22, 22, 22, 15, 8])}<sheetData>${row(HEAD, 0, 2)}</sheetData></worksheet>`,
-      'xl/worksheets/sheet2.xml': `${XML}<worksheet ${NS}>${cols([20, 30, 20, 20, 20, 12, 12, 12, 15, 8])}<sheetData>${HELP.map((r, i) => row(r, i, r === HEAD ? 2 : 3)).join('')}</sheetData></worksheet>`
+      'xl/worksheets/sheet1.xml': `${XML}<worksheet ${NS}><sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols([20, 50, 22, 22, 22, 22, 22, 15, 8])}<sheetData>${row(HEAD, 0, 2)}</sheetData></worksheet>`,
+      'xl/worksheets/sheet2.xml': `${XML}<worksheet ${NS}>${cols([20, 30, 20, 20, 20, 20, 20, 15, 8])}<sheetData>${HELP.map((r, i) => row(r, i, r === HEAD ? 2 : 3)).join('')}</sheetData></worksheet>`
     });
   }
 
@@ -132,7 +132,7 @@ var Xlsx = (function () {
       if (bad.length) return err(`${bad.join(', ')} жауабын Excel датаға айналдырған. Ұяшық пішімін «Мәтін» қылып, қайта жазыңыз`);
       if (!marks.length) return err('дұрыс жауап көрсетілмеген');
       const no = marks.find(m => !letters.includes(m));
-      if (no) return err(/^[A-F]$/.test(no) ? `дұрыс жауап ${no}, бірақ ${no} бағаны бос` : `дұрыс жауап «${no}» түсініксіз, A–F әрпін жазыңыз`);
+      if (no) return err(/^[A-F]$/.test(no) ? `дұрыс жауап ${no}, бірақ ${no} бағаны бос` : `дұрыс жауап «${no}» түсініксіз, жауап бағанының әрпін жазыңыз (A–E)`);
       if (!Number.isInteger(points) || points < 1 || points > 100) return err('балл 1 мен 100 арасындағы бүтін сан болсын');
       let s = sections.find(x => key(x.name) === key(name)); if (!s) sections.push(s = { name, questions: [] });
       s.questions.push({ text, options: letters.map(at), correct: marks.map(m => letters.indexOf(m)).sort(), points });
