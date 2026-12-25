@@ -61,7 +61,7 @@ var Core = (function () {
   // s — мәтін, n — сан, j — JSON
   const SCHEMA = {
     users: { sheet: 'Пайдаланушылар', cols: { login: 's', role: 's', surname: 's', name: 's', group: 's', created: 's', lastSeen: 's', salt: 's', hash: 's' } },
-    tests: { sheet: 'Тесттер', cols: { id: 's', owner: 's', title: 's', status: 's', minutes: 'n', pass: 'n', attempts: 'n', shuffle: 'n', groups: 'j', sections: 'j', created: 's', updated: 's' } },
+    tests: { sheet: 'Тесттер', cols: { id: 's', owner: 's', title: 's', status: 's', minutes: 'n', pass: 'n', attempts: 'n', shuffle: 'n', groups: 'j', sections: 'j', created: 's', updated: 's', pick: 'n' } },
     questions: { sheet: 'Сұрақтар', cols: { id: 's', testId: 's', sec: 's', text: 's', options: 'j', correct: 'j', points: 'n' } },
     attempts: { sheet: 'Нәтижелер', cols: { id: 's', testId: 's', login: 's', fullname: 's', group: 's', started: 's', endsAt: 's', finished: 's', status: 's', reason: 's', exits: 'n', away: 'n', score: 'n', max: 'n', percent: 'n', passed: 'n', order: 'j', answers: 'j', detail: 'j', extra: 'n' } } // жаңа баған тек соңына қосылады
   };
@@ -189,6 +189,19 @@ var Core = (function () {
     // Оқытушы қайта тапсыруға рұқсат берген (extra) нәтиже талпыныс санына кірмейді
     const used = list => list.filter(a => !a.extra).length;
 
+    // Банктен берілетін сұрақ саны (pick: 0 — барлығы)
+    const given = (t, total) => t.pick ? Math.min(t.pick, total) : total;
+    // n сұрақты бөлімдерге көлеміне қарай бөледі; сан жетсе, әр бөлімнен кемінде біреу
+    function quotas(sizes, n) {
+      const q = sizes.map(() => 0); let left = Math.min(n, sizes.reduce((s, x) => s + x, 0));
+      if (left >= sizes.filter(Boolean).length) sizes.forEach((s, i) => { if (s) { q[i] = 1; left--; } });
+      while (left-- > 0) {
+        let best = -1; sizes.forEach((s, i) => { if (q[i] < s && (best < 0 || (q[i] + 0.5) / s < (q[best] + 0.5) / sizes[best])) best = i; });
+        q[best]++;
+      }
+      return q;
+    }
+
     // ---------- студент ----------
     const allowed = (t, u) => t.status === 'open' && (!t.groups.length || t.groups.some(g => groupKey(g) === groupKey(u.group)));
     function home(d) {
@@ -198,7 +211,7 @@ var Core = (function () {
         user: pub(u),
         tests: tests.filter(t => allowed(t, u)).map(t => ({
           id: t.id, title: t.title, minutes: t.minutes, pass: t.pass, attempts: t.attempts,
-          sections: t.sections.map(s => s.name), count: qs.filter(q => q.testId === t.id).length,
+          sections: t.sections.map(s => s.name), count: given(t, qs.filter(q => q.testId === t.id).length),
           used: used(mine.filter(a => a.testId === t.id)), active: mine.some(a => a.testId === t.id && a.status === 'active')
         })),
         results: mine.filter(a => a.status === 'done').map(a => result(a, tests.find(t => t.id === a.testId))).reverse()
@@ -228,7 +241,11 @@ var Core = (function () {
       // Бөлімдер ретімен, бөлім ішінде сұрақтар мен жауаптар араласады
       const mix = test.shuffle ? shuffle : (x => x);
       const order = [];
-      test.sections.forEach(s => mix(qs.filter(q => q.sec === s.id)).forEach(q => order.push([q.id, mix(range(q.options.length))])));
+      const bank = test.sections.map(s => qs.filter(q => q.sec === s.id)), quota = quotas(bank.map(b => b.length), given(test, qs.length));
+      bank.forEach((b, i) => {
+        const chosen = new Set(shuffle(b).slice(0, quota[i])); // таңдау әрқашан кездейсоқ, реті баптауға қарай
+        mix(b.filter(q => chosen.has(q))).forEach(q => order.push([q.id, mix(range(q.options.length))]));
+      });
       const now = db.now();
       const a = {
         id: db.uuid(), testId: test.id, login: u.login, fullname: u.surname + ' ' + u.name, group: u.group,
@@ -275,14 +292,14 @@ var Core = (function () {
       return {
         user: pub(u), groups: groupsOf(),
         tests: db.all('tests').filter(t => t.owner === u.login).map(t => ({
-          id: t.id, title: t.title, status: t.status, minutes: t.minutes, pass: t.pass, groups: t.groups, sections: t.sections.length,
+          id: t.id, title: t.title, status: t.status, minutes: t.minutes, pass: t.pass, pick: t.pick, groups: t.groups, sections: t.sections.length,
           count: qs.filter(q => q.testId === t.id).length, attempts: at.filter(a => a.testId === t.id).length
         })).reverse()
       };
     }
     function tTest(d) {
       const t = own(d);
-      return { test: { id: t.id, title: t.title, status: t.status, minutes: t.minutes, pass: t.pass, attempts: t.attempts, shuffle: !!t.shuffle, groups: t.groups, sections: t.sections, questions: db.all('questions').filter(q => q.testId === t.id).map(q => ({ id: q.id, sec: q.sec, text: q.text, options: q.options, correct: q.correct, points: q.points })) }, groups: groupsOf() };
+      return { test: { id: t.id, title: t.title, status: t.status, minutes: t.minutes, pass: t.pass, attempts: t.attempts, pick: t.pick, shuffle: !!t.shuffle, groups: t.groups, sections: t.sections, questions: db.all('questions').filter(q => q.testId === t.id).map(q => ({ id: q.id, sec: q.sec, text: q.text, options: q.options, correct: q.correct, points: q.points })) }, groups: groupsOf() };
     }
     function noLive(id) {
       if (sweep(db.all('attempts').filter(a => a.testId === id)).some(a => a.status === 'active')) fail('Қазір осы тестті тапсырып жатқан студент бар. Олар аяқтаған соң өзгертіңіз.');
@@ -311,7 +328,7 @@ var Core = (function () {
       if (status === 'open' && !qs.length) fail('Сұрақсыз тестті ашуға болмайды.');
       const groups = []; (x.groups || []).forEach(g => { g = text(g, 30).toUpperCase(); if (groupKey(g) && !groups.some(y => groupKey(y) === groupKey(g))) groups.push(g); });
       const row = Object.assign(old || { id, owner: u.login, created: iso(db.now()) }, {
-        title, status, minutes: int(x.minutes, 1, 300, 20), pass: int(x.pass, 0, 100, 50), attempts: int(x.attempts, 0, 50, 1),
+        title, status, minutes: int(x.minutes, 1, 300, 20), pass: int(x.pass, 0, 100, 50), attempts: int(x.attempts, 0, 50, 1), pick: int(x.pick, 0, 1000, 0),
         shuffle: x.shuffle === false ? 0 : 1, groups, sections, updated: iso(db.now())
       });
       db.replaceWhere('questions', q => q.testId === id, qs);

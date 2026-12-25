@@ -30,7 +30,8 @@ test('Code.gs толық цикл, Sheets түрлендірулеріне тө�
   A.equal(call({ action: 'submit', token: S1, attemptId: p.id }).result.score, 4);
   A.equal(call({ action: 'tStudents', token: T }).students.find(s => s.login === 'stud').group, '9-26');
   // extra бағаны жоқ ескі парақ: нәтиже оқылады, рұқсат жазылады
-  sheets['Нәтижелер'].d.forEach(r => r.length = 19);
+  sheets['Нәтижелер'].d.forEach(r => r.length = 19); sheets['Тесттер'].d.forEach(r => r.length = 12); // pick бағаны да жоқ
+  A.equal(call({ action: 'tTest', token: T, id }).test.pick, 0);
   A.throws(() => call({ action: 'start', token: S1, testId: id }), /таусылды/);
   call({ action: 'tAllowRetake', token: T, attemptId: p.id });
   const p2 = call({ action: 'start', token: S1, testId: id }).attempt; A.notEqual(p2.id, p.id);

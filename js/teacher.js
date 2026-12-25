@@ -24,10 +24,10 @@
   function list() {
     load('tTests', {}, r => {
       view().innerHTML = `<div class="row"><h1>Тесттер</h1><button class="btn" id="new">Жаңа тест</button></div>
-        ${r.tests.length ? `<div class="scroll"><table><thead><tr><th>Атауы</th><th>Күйі</th><th>Топтар</th><th class="num">Бөлім</th><th class="num">Сұрақ</th><th class="num">Минут</th><th class="num">Тапсырған</th><th></th></tr></thead><tbody>${r.tests.map(t => `<tr><td><button class="link strong" data-a="edit" data-id="${t.id}">${esc(t.title)}</button></td><td><span class="tag ${t.status}">${STATUS[t.status]}</span></td><td>${t.groups.length ? t.groups.map(esc).join(', ') : 'Барлығы'}</td><td class="num">${t.sections}</td><td class="num">${t.count}</td><td class="num">${t.minutes}</td><td class="num">${t.attempts}</td>
+        ${r.tests.length ? `<div class="scroll"><table><thead><tr><th>Атауы</th><th>Күйі</th><th>Топтар</th><th class="num">Бөлім</th><th class="num">Сұрақ</th><th class="num">Минут</th><th class="num">Тапсырған</th><th></th></tr></thead><tbody>${r.tests.map(t => `<tr><td><button class="link strong" data-a="edit" data-id="${t.id}">${esc(t.title)}</button></td><td><span class="tag ${t.status}">${STATUS[t.status]}</span></td><td>${t.groups.length ? t.groups.map(esc).join(', ') : 'Барлығы'}</td><td class="num">${t.sections}</td><td class="num">${t.pick && t.pick < t.count ? `${t.pick} / ${t.count}` : t.count}</td><td class="num">${t.minutes}</td><td class="num">${t.attempts}</td>
           <td class="acts"><button class="btn small ghost" data-a="${t.status === 'open' ? 'close' : 'open'}" data-id="${t.id}">${t.status === 'open' ? 'Жабу' : 'Ашу'}</button><button class="btn small ghost" data-a="stat" data-id="${t.id}">Статистика</button><button class="btn small ghost bad" data-a="del" data-id="${t.id}">Жою</button></td></tr>`).join('')}</tbody></table></div>`
           : '<div class="empty"><p>Әзірге тест жоқ. «Жаңа тест» батырмасын басып, сұрақтарды бір-бірлеп немесе мәтіннен қосыңыз.</p></div>'}`;
-      document.getElementById('new').onclick = () => editor({ title: '', status: 'draft', minutes: 20, pass: 50, attempts: 1, shuffle: true, groups: [], sections: [{ id: crypto.randomUUID(), name: '1-бөлім' }], questions: [] }, r.groups);
+      document.getElementById('new').onclick = () => editor({ title: '', status: 'draft', minutes: 20, pass: 50, attempts: 1, pick: 0, shuffle: true, groups: [], sections: [{ id: crypto.randomUUID(), name: '1-бөлім' }], questions: [] }, r.groups);
       view().querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
         const t = r.tests.find(x => x.id === b.dataset.id), a = b.dataset.a;
         if (a === 'edit') load('tTest', { id: t.id }, x => editor(x.test, x.groups));
@@ -47,7 +47,7 @@
       let n = 0;
       view().innerHTML = `<div class="row"><button class="link" id="back">← Тесттер</button></div>
         <section class="card"><label class="field"><span>Тест атауы</span><input id="title" maxlength="150" value="${esc(t.title)}"></label>
-          <div class="four"><label class="field"><span>Уақыты, минут</span><input type="number" min="1" max="300" data-s="minutes" value="${t.minutes}"></label><label class="field"><span>Өту шегі, %</span><input type="number" min="0" max="100" data-s="pass" value="${t.pass}"></label><label class="field"><span>Талпыныс саны</span><input type="number" min="0" max="50" data-s="attempts" value="${t.attempts}"><small>0 — шектеусіз</small></label>
+          <div class="four"><label class="field"><span>Уақыты, минут</span><input type="number" min="1" max="300" data-s="minutes" value="${t.minutes}"></label><label class="field"><span>Өту шегі, %</span><input type="number" min="0" max="100" data-s="pass" value="${t.pass}"></label><label class="field"><span>Талпыныс саны</span><input type="number" min="0" max="50" data-s="attempts" value="${t.attempts}"><small>0 — шектеусіз</small></label><label class="field"><span>Берілетін сұрақ саны</span><input type="number" min="0" max="1000" data-s="pick" value="${t.pick || 0}"><small id="pickinfo"></small></label>
           <label class="field"><span>Күйі</span><select id="status">${Object.keys(STATUS).map(k => `<option value="${k}" ${k === t.status ? 'selected' : ''}>${STATUS[k]}</option>`).join('')}</select><small>Студент тек ашық тестті көреді</small></label></div>
           <label class="check"><input type="checkbox" id="shuffle" ${t.shuffle ? 'checked' : ''}> Сұрақтар мен жауаптарды араластыру</label>
           <div class="field"><span>Қай топтарға ашық</span><div class="chips">${all.map(g => `<label><input type="checkbox" data-g="${esc(g)}" ${t.groups.includes(g) ? 'checked' : ''}><span>${esc(g)}</span></label>`).join('')}<input id="addg" placeholder="Топ қосу, мысалы А-9-26" maxlength="30" aria-label="Топ қосу"><button class="btn small ghost" id="addgb">Қосу</button></div><small>Тест ашық болса, осы топтар студентке тіркелу бетінде тізім болып шығады. Ешқайсысы белгіленбесе, тест барлық топқа ашық, студент тобын өзі жазады.</small></div></section>
@@ -59,11 +59,17 @@
           <button class="btn ghost" data-qa="${s.id}">+ Сұрақ қосу</button></section>`).join('')}
         <div class="row start"><button class="btn ghost" id="addsec">+ Бөлім қосу</button><button class="btn ghost" id="import">Мәтіннен қосу</button></div>
         <section class="card xl"><div><h3>Сұрақтарды Excel арқылы қосу</h3><p class="dim">Үлгіні жүктеп алыңыз, толтырып сақтаңыз, содан кейін осы жерге қайта жүктеңіз.</p></div><div class="row start"><button class="btn ghost" id="xltpl">1. Үлгіні жүктеп алу</button><button class="btn ghost" id="xlin">2. Толтырылған файлды қосу</button><input type="file" id="xlfile" accept=".xlsx" hidden></div></section>
-        <div class="savebar"><span>${t.sections.length} бөлім, ${t.questions.length} сұрақ. Дұрыс жауаптың жанына белгі қойыңыз.</span><button class="btn" id="save">Сақтау</button></div>`;
+        <div class="savebar"><span>${t.sections.length} бөлім, <span id="bank"></span>. Дұрыс жауаптың жанына белгі қойыңыз.</span><button class="btn" id="save">Сақтау</button></div>`;
       const $ = id => document.getElementById(id), re = foc => { touch(); draw(foc); };
       $('back').onclick = async () => { if (await canLeave()) list(); };
       $('title').oninput = e => { t.title = e.target.value; touch(); };
-      view().querySelectorAll('[data-s]').forEach(x => x.oninput = () => { t[x.dataset.s] = x.value; touch(); });
+      const info = () => {
+        const all = t.questions.length, p = Math.round(Number(t.pick)) || 0;
+        $('pickinfo').textContent = p <= 0 ? `0 — барлығы (${all})` : p >= all ? `Барлығы ${all} сұрақ бар, бәрі беріледі` : `${all} сұрақтың ішінен кездейсоқ ${p} сұрақ беріледі`;
+        $('bank').textContent = `${all} сұрақ` + (p > 0 && p < all ? `, студентке ${p} сұрақ беріледі` : '');
+      };
+      info();
+      view().querySelectorAll('[data-s]').forEach(x => x.oninput = () => { t[x.dataset.s] = x.value; touch(); if (x.dataset.s === 'pick') info(); });
       $('status').onchange = e => { t.status = e.target.value; touch(); };
       $('shuffle').onchange = e => { t.shuffle = e.target.checked; touch(); };
       view().querySelectorAll('[data-g]').forEach(x => x.onchange = () => { t.groups = t.groups.filter(g => g !== x.dataset.g); if (x.checked) t.groups.push(x.dataset.g); touch(); });
@@ -96,7 +102,7 @@
         // Сұрақтар бөлім ретімен сақталады, сонда қате нөмірі беттегі нөмірмен сәйкес
         t.questions = t.sections.flatMap(s => t.questions.filter(q => q.sec === s.id));
         const r = await API.call('tSaveTest', { test: t }); dirty = false; toast('Тест сақталды.');
-        await load('tTest', { id: r.id }, x => editor(x.test, x.groups));
+        await load('tTest', { id: r.id }, x => { editor(x.test, x.groups); if (Number(t.pick) > 0 && x.test.pick === undefined) toast('Берілетін сұрақ саны сақталмады: серверде ескі код тұр. Apps Script-ті жаңартыңыз.', true); });
       });
       if (focus) { const x = view().querySelector(focus); if (x) x.focus(); }
     }

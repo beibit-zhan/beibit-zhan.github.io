@@ -104,3 +104,16 @@ test('қайта тапсыру: рұқсат бір талпыныс беред
   const p2 = start(); A.equal(p2.exits, 0); call({ action: 'submit', token: S, attemptId: p2.id }); A.throws(start, /таусылды/);
   A.deepEqual(call({ action: 'home', token: S }).results.map(r => r.score), [0, 4]);
 });
+test('берілетін сұрақ саны: 100 сұрақтан 25, бөлімдерге теңгеріліп, кездейсоқ', () => {
+  const { call, reg, T, db } = setup();
+  const mk = (sizes, pick, shuffle = true) => call({ action: 'tSaveTest', token: T, test: { title: 'B', status: 'open', minutes: 10, pass: 50, attempts: 0, pick, shuffle, sections: sizes.map((_, i) => ({ id: 'x' + i, name: 'S' + i })), questions: sizes.flatMap((n, i) => Array.from({ length: n }, (_, k) => ({ sec: 'x' + i, text: `${i}-${String(k).padStart(3, '0')}`, options: ['a', 'b'], correct: [0] }))) } }).id;
+  const S = reg('stud'), run = id => { const a = call({ action: 'start', token: S, testId: id }).attempt; return { a, r: call({ action: 'submit', token: S, attemptId: a.id, answers: H.right(a, ['a']) }).result }; };
+  const by = a => { const m = {}; a.questions.forEach(q => m[q.section] = (m[q.section] || 0) + 1); return m; };
+  const id = mk([60, 38, 2], 25), x = run(id), y = run(id);
+  A.equal(x.a.questions.length, 25); A.equal(new Set(x.a.questions.map(q => q.text)).size, 25); A.equal(x.r.max, 25); A.equal(x.r.percent, 100);
+  A.deepEqual(by(x.a), by(y.a)); A.equal(by(x.a).S2, 1); A.ok(by(x.a).S0 >= 14 && by(x.a).S0 <= 16);
+  A.notDeepEqual(x.a.questions.map(q => q.text).sort(), y.a.questions.map(q => q.text).sort());
+  A.equal(call({ action: 'home', token: S }).tests.find(t => t.id === id).count, 25);
+  A.equal(run(mk([3, 2], 0)).a.questions.length, 5); A.equal(run(mk([3, 2], 50)).a.questions.length, 5); A.equal(run(mk([3, 3, 3], 2)).a.questions.length, 2);
+  const o = run(mk([50], 10, false)).a.questions.map(q => q.text); A.deepEqual(o, o.slice().sort());
+});
