@@ -39,7 +39,7 @@
     });
   }
 
-  const consent = t => `<div class="note"><b>Бұл тест камерамен өтеді</b><ul class="rules"><li>Тест кезінде бірнеше шағын фото түсіріледі. Видео мен дыбыс жазылмайды.</li><li>Бетіңіз көрінбесе немесе кадрда екінші адам болса, белгі қойылады да, фото түсіріледі. Тест тоқтамайды, белгіні оқытушы қарайды.</li><li>Фотоны осы тестті құрған оқытушы мен платформа иесі ғана көреді. Олар 30 күннен кейін өшіріледі.</li></ul>
+  const consent = t => `<div class="note"><b>Бұл тест камерамен өтеді</b><ul class="rules"><li>Тест кезінде бірнеше шағын фото түсіріледі. Видео мен дыбыс жазылмайды.</li><li>Бетіңіз көрінбесе немесе кадрда екінші адам не телефон болса, белгі қойылады да, фото түсіріледі. Тест тоқтамайды, белгіні оқытушы қарайды.</li><li>Фотоны осы тестті құрған оқытушы мен платформа иесі ғана көреді. Олар 30 күннен кейін өшіріледі.</li></ul>
     <label class="check"><input type="checkbox" name="agree" value="1" ${t.camera === 1 ? 'required' : ''}> <span>Фото түсірілуіне келісемін${t.camera === 2 ? '. Келіспесеңіз, белгілемеңіз: тест камерасыз өтеді, бұл оқытушыға көрінеді' : ''}</span></label></div>`;
 
   // Камераны тексеру терезесі. true — қосылды, false — камерасыз (рұқсат етілсе), null — бас тартты
@@ -136,7 +136,7 @@
       if (cam) {
         const show = v => { const b = document.getElementById('cam'); if (b) { b.replaceChildren(v); v.play().catch(() => { }); } };
         Camera.open().then(show).catch(() => { });
-        eye = Camera.watch({ attemptId: a.id, st, elapsed, left: Math.max(0, end - Date.now()), onVideo: show, onFlag: k => { later(); if (k !== 'nomodel') toast({ noface: 'Бетіңіз камерада көрінбейді. Бұл белгіленді.', many: 'Кадрда бірнеше адам бар. Бұл белгіленді.', off: 'Камера өшіп қалды. Бұл белгіленді.' }[k], true); } });
+        eye = Camera.watch({ attemptId: a.id, st, elapsed, left: Math.max(0, end - Date.now()), onVideo: show, onFlag: k => { later(); if (k !== 'nomodel') toast({ noface: 'Бетіңіз камерада көрінбейді. Бұл белгіленді.', many: 'Кадрда бірнеше адам бар. Бұл белгіленді.', phone: 'Камерада телефон көрінді. Бұл белгіленді.', off: 'Камера өшіп қалды. Бұл белгіленді.' }[k], true); } });
       }
       needFs = fullscreen; st.open = true; st.out = false; keep(); draw();
       proctor = Proctor.start({

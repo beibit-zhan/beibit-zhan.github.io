@@ -59,7 +59,7 @@ var Core = (function () {
   const GRACE = 120000;         // уақыт біткен соң жауап қабылданатын қосымша мерзім (баяу желі)
   const TOKEN_DAYS = 30;
   const PHOTO_DAYS = 30, MAX_PHOTOS = 30, MAX_PHOTO = 45000; // сақтау мерзімі; бір талпыныстағы саны; таңба (Sheets ұяшығы 50 000)
-  const CAM_EVENTS = ['noface', 'many', 'off', 'nomodel'], CAM_PHOTOS = ['start', 'random', 'exit'].concat(CAM_EVENTS);
+  const CAM_EVENTS = ['noface', 'many', 'phone', 'off', 'nomodel', 'nophone'], CAM_PHOTOS = ['start', 'random', 'exit'].concat(CAM_EVENTS);
 
   // s — мәтін, n — сан, j — JSON
   const SCHEMA = {
@@ -317,7 +317,7 @@ var Core = (function () {
     function tTests(d) {
       const u = auth(d, 'teacher'), qs = db.all('questions'), at = db.all('attempts');
       return {
-        user: pub(u), groups: groupsOf(), photos: true, // photos: сервер камераны қолдайды
+        user: pub(u), groups: groupsOf(), photos: true, phone: true, // photos, phone: сервер камераны, телефон белгісін қолдайды
         tests: db.all('tests').filter(t => t.owner === u.login).map(t => ({
           id: t.id, title: t.title, status: t.status, minutes: t.minutes, pass: t.pass, pick: t.pick, camera: t.camera, groups: t.groups, sections: t.sections.length,
           count: qs.filter(q => q.testId === t.id).length, attempts: at.filter(a => a.testId === t.id).length

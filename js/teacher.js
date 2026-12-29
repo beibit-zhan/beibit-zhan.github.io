@@ -3,7 +3,7 @@
   const { esc, root, busy, toast, date } = UI;
   const STATUS = { draft: 'Жоба', open: 'Ашық', closed: 'Жабық' };
   let tab = 'tests', dirty = false, stats = null, f = { test: '', sec: '', group: '' };
-  let camOk = false; // сервер камераны қолдай ма
+  let camOk = false, phoneOk = false; // сервер камераны қолдай ма
   const view = () => document.getElementById('view');
   const canLeave = () => !dirty || UI.confirm('Өзгерістер сақталмаған', 'Шықсаңыз, енгізген өзгерістеріңіз жоғалады.', 'Сақтамай шығу', true).then(ok => { if (ok) dirty = false; return ok; });
   window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
@@ -28,7 +28,7 @@
         ${r.tests.length ? `<div class="scroll"><table><thead><tr><th>Атауы</th><th>Күйі</th><th>Топтар</th><th class="num">Бөлім</th><th class="num">Сұрақ</th><th class="num">Минут</th><th class="num">Тапсырған</th><th></th></tr></thead><tbody>${r.tests.map(t => `<tr><td><button class="link strong" data-a="edit" data-id="${t.id}">${esc(t.title)}</button></td><td><span class="tag ${t.status}">${STATUS[t.status]}</span></td><td>${t.groups.length ? t.groups.map(esc).join(', ') : 'Барлығы'}</td><td class="num">${t.sections}</td><td class="num">${t.pick && t.pick < t.count ? `${t.pick} / ${t.count}` : t.count}</td><td class="num">${t.minutes}</td><td class="num">${t.attempts}</td>
           <td class="acts"><button class="btn small ghost" data-a="${t.status === 'open' ? 'close' : 'open'}" data-id="${t.id}">${t.status === 'open' ? 'Жабу' : 'Ашу'}</button><button class="btn small ghost" data-a="stat" data-id="${t.id}">Статистика</button><button class="btn small ghost bad" data-a="del" data-id="${t.id}">Жою</button></td></tr>`).join('')}</tbody></table></div>`
           : '<div class="empty"><p>Әзірге тест жоқ. «Жаңа тест» батырмасын басып, сұрақтарды бір-бірлеп немесе мәтіннен қосыңыз.</p></div>'}`;
-      camOk = !!r.photos;
+      camOk = !!r.photos; phoneOk = !!r.phone;
       document.getElementById('new').onclick = () => editor({ title: '', status: 'draft', minutes: 20, pass: 50, attempts: 1, pick: 0, camera: 0, shuffle: true, groups: [], sections: [{ id: crypto.randomUUID(), name: '1-бөлім' }], questions: [] }, r.groups);
       view().querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
         const t = r.tests.find(x => x.id === b.dataset.id), a = b.dataset.a;
@@ -51,7 +51,7 @@
         <section class="card"><label class="field"><span>Тест атауы</span><input id="title" maxlength="150" value="${esc(t.title)}"></label>
           <div class="four"><label class="field"><span>Уақыты, минут</span><input type="number" min="1" max="300" data-s="minutes" value="${t.minutes}"></label><label class="field"><span>Өту шегі, %</span><input type="number" min="0" max="100" data-s="pass" value="${t.pass}"></label><label class="field"><span>Талпыныс саны</span><input type="number" min="0" max="50" data-s="attempts" value="${t.attempts}"><small>0 — шектеусіз</small></label><label class="field"><span>Берілетін сұрақ саны</span><input type="number" min="0" max="1000" data-s="pick" value="${t.pick || 0}"><small id="pickinfo"></small></label>
           <label class="field"><span>Күйі</span><select id="status">${Object.keys(STATUS).map(k => `<option value="${k}" ${k === t.status ? 'selected' : ''}>${STATUS[k]}</option>`).join('')}</select><small>Студент тек ашық тестті көреді</small></label></div>
-          <label class="field camsel"><span>Камера</span><select id="camera" ${camOk ? '' : 'disabled'}>${['Қолданылмайды', 'Міндетті: камерасыз бастауға болмайды', 'Болса қосылады: камерасыз бастағаны белгіленеді'].map((n, i) => `<option value="${i}" ${i === (Number(t.camera) || 0) ? 'selected' : ''}>${n}</option>`).join('')}</select><small>${camOk ? 'Тест кезінде бірнеше фото түсіріледі, бет жоғалса немесе екі адам көрінсе, белгі қойылады. Студенттерден алдын ала жазбаша келісім алыңыз, 18-ге толмағандарға ата-анасынан.' : 'Камераны қосу үшін Apps Script-ке жаңа Code.gs қойып, қайта жариялаңыз.'}</small></label>
+          <label class="field camsel"><span>Камера</span><select id="camera" ${camOk ? '' : 'disabled'}>${['Қолданылмайды', 'Міндетті: камерасыз бастауға болмайды', 'Болса қосылады: камерасыз бастағаны белгіленеді'].map((n, i) => `<option value="${i}" ${i === (Number(t.camera) || 0) ? 'selected' : ''}>${n}</option>`).join('')}</select><small>${camOk ? 'Тест кезінде бірнеше фото түсіріледі, бет жоғалса, екі адам не телефон көрінсе, белгі қойылады. Студенттерден алдын ала жазбаша келісім алыңыз, 18-ге толмағандарға ата-анасынан.' + (phoneOk ? '' : ' <b>Телефон белгісі әзірге сақталмайды: Apps Script-ке жаңа Code.gs қойып, қайта жариялаңыз.</b>') : 'Камераны қосу үшін Apps Script-ке жаңа Code.gs қойып, қайта жариялаңыз.'}</small></label>
           <label class="check"><input type="checkbox" id="shuffle" ${t.shuffle ? 'checked' : ''}> Сұрақтар мен жауаптарды араластыру</label>
           <div class="field"><span>Қай топтарға ашық</span><div class="chips">${all.map(g => `<label><input type="checkbox" data-g="${esc(g)}" ${t.groups.includes(g) ? 'checked' : ''}><span>${esc(g)}</span></label>`).join('')}<input id="addg" placeholder="Топ қосу, мысалы А-9-26" maxlength="30" aria-label="Топ қосу"><button class="btn small ghost" id="addgb">Қосу</button></div><small>Тест ашық болса, осы топтар студентке тіркелу бетінде тізім болып шығады. Ешқайсысы белгіленбесе, тест барлық топқа ашық, студент тобын өзі жазады.</small></div></section>
         ${t.sections.map((s, si) => `<section class="sec"><div class="row"><input class="secname" data-sn="${si}" value="${esc(s.name)}" maxlength="100" aria-label="Бөлім атауы"><button class="btn small ghost bad" data-sd="${si}" ${t.sections.length < 2 ? 'hidden' : ''}>Бөлімді жою</button></div>
@@ -160,7 +160,7 @@
     await UI.dialog(`<h2>${esc(a.fullname)}</h2><p class="dim">${esc(a.title)} · ${date(a.finished)}</p>
       ${ev.length ? `<ul class="rules">${ev.map(x => `<li><b>${mmss(x[0])}</b> ${esc(Camera.LABEL[x[1]] || x[1])}</li>`).join('')}</ul>` : '<p>Күдікті сәт байқалмады.</p>'}
       ${p.length ? `<div class="shots">${p.sort((x, y) => x.sec - y.sec).map(x => `<figure class="${['start', 'random'].includes(x.kind) ? '' : 'hit'}"><img src="${esc(x.img)}" alt="${esc(Camera.LABEL[x.kind] || '')}, ${mmss(x.sec)}"><figcaption>${mmss(x.sec)} · ${esc(Camera.LABEL[x.kind] || '')}</figcaption></figure>`).join('')}</div>` : '<p class="dim">Фото жоқ: түсірілмеген немесе 30 күннен кейін өшірілген.</p>'}
-      <p class="dim">Белгі бұзушылықтың дәлелі емес: жарық нашар болса, бет тану қателеседі. Фотоны қарап, өзіңіз шешіңіз.</p>`, [{ t: 'Жабу', v: 'ok' }], d => { d.className = 'wide'; });
+      <p class="dim">Белгі бұзушылықтың дәлелі емес: жарық нашар болса, бет те, телефон да қате танылуы мүмкін. Фотоны қарап, өзіңіз шешіңіз.</p>`, [{ t: 'Жабу', v: 'ok' }], d => { d.className = 'wide'; });
   }
 
   // ---------- статистика ----------

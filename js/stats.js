@@ -22,7 +22,7 @@ var Stats = (function () {
     return { rows, students: new Set(rows.map(r => r.login)).size, avg: avg(rows.map(r => r.percent)), pass: rows.length ? Math.round(rows.filter(r => r.passed).length / rows.length * 100) : 0, stopped: rows.filter(r => r.reason === 'exit').length, groups: by(r => gk(r.group), r => r.group), sections, hard };
   }
   // Камера белгілерінің саны; бет тану қосылмағаны күдік емес
-  const flags = a => a.cam && a.cam.on ? a.cam.ev.filter(x => x[1] !== 'nomodel').length : 0;
+  const flags = a => a.cam && a.cam.on ? a.cam.ev.filter(x => !['nomodel', 'nophone'].includes(x[1])).length : 0;
   function csv(rows, reason) {
     const c = v => { v = String(v === undefined || v === null ? '' : v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const head = ['Аты-жөні', 'Логин', 'Топ', 'Тест', 'Балл', 'Максимум', 'Пайыз', 'Нәтиже', 'Беттен шығу', 'Сыртта болған (с)', 'Ескерту', 'Аяқталған уақыты', 'Камера белгісі'];

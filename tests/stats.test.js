@@ -8,7 +8,7 @@ test('топ + бөлім', () => { const r = S.compute(data, { group: 'А-1', s
 test('CSV формуладан қорғалған', () => { A.match(S.csv([at('=x;"', 'g', 1, 1)], {}), /"'=x;"""/); });
 require('node:test').test('камера белгілері: бет тану қосылмағаны саналмайды, CSV-де көрінеді', () => {
   const A = require('assert'), S = require('../js/stats.js'), cam = ev => ({ cam: { on: 1, ev } });
-  A.equal(S.flags({}), 0); A.equal(S.flags({ cam: null }), 0); A.equal(S.flags(cam([[1, 'nomodel'], [2, 'many']])), 1);
+  A.equal(S.flags({}), 0); A.equal(S.flags({ cam: null }), 0); A.equal(S.flags(cam([[1, 'nomodel'], [1, 'nophone'], [2, 'many']])), 1);
   const base = { finished: '2026-12-29T00:00:00Z' }, last = r => S.csv([Object.assign({}, base, r)], {}).split('\r\n')[1].split(';').pop();
   A.deepEqual([last({}), last(cam([[2, 'many']])), last({ cam: { on: 0, ev: [] } })], ['', '1', 'камерасыз']);
 });
