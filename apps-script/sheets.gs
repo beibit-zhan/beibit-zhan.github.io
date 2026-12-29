@@ -6,8 +6,11 @@ function doGet() { return json_({ ok: true, service: 'Тест платформ�
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
-    lock.waitLock(30000);
-    return json_(Core.create(db_(), sha256)(JSON.parse(e.postData.contents)));
+    const d = JSON.parse(e.postData.contents);
+    if (d.action !== 'photo') lock.waitLock(30000); // фото тек соңына қосылады, сондықтан жауап сақтауды күттірмейді
+    const out = Core.create(db_(), sha256)(d);
+    if (d.action !== 'photo') purge_();
+    return json_(out);
   } catch (err) {
     return json_({ error: String(err.message || err) });
   } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
@@ -17,6 +20,7 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 /** Бір рет қолмен іске қосыңыз: парақтар мен оқытушының шақыру коды жасалады */
 function setup() {
   Object.keys(Core.SCHEMA).forEach(sheet_);
+  photoSheet_(true);
   Logger.log('Оқытушының шақыру коды: ' + teacherCode_());
 }
 
@@ -43,6 +47,40 @@ function sheet_(t) {
   }
   return sh;
 }
+
+/** Фотолар бөлек кестеде: оны тек платформа иесі аша алады. Бағандары: attemptId, at (мс), sec, kind, img */
+function photoSheet_(renew) {
+  const p = PropertiesService.getScriptProperties(), id = p.getProperty('PHOTOS');
+  // Файл біржола өшірілсе, setup() қайта іске қосылғанда ғана жаңасы жасалады: уақытша қатеде фотолар жоғалмайды
+  if (id) { try { return SpreadsheetApp.openById(id).getSheets()[0]; } catch (err) { if (!renew) throw new Error('Фото файлы ашылмады.'); } }
+  const ss = SpreadsheetApp.create('Тест платформасы: фотолар'), sh = ss.getSheets()[0];
+  sh.getRange(1, 1, 1, 5).setValues([['attemptId', 'at', 'sec', 'kind', 'img']]);
+  sh.setFrozenRows(1);
+  p.setProperty('PHOTOS', ss.getId());
+  return sh;
+}
+/** Мерзімі өткен фотолар: күніне бір рет, сол күнгі алғашқы сұраныста өшеді */
+function purge_() {
+  const p = PropertiesService.getScriptProperties(), day = new Date().toISOString().slice(0, 10);
+  if (!p.getProperty('PHOTOS') || p.getProperty('PURGED') === day) return;
+  try { photos_.remove(k => k.at < Date.now() - Core.PHOTO_DAYS * 864e5); p.setProperty('PURGED', day); } catch (err) { console.warn(err); }
+}
+const photos_ = {
+  keys(sh) { const n = sh.getLastRow(); return n < 2 ? [] : sh.getRange(2, 1, n - 1, 2).getValues().map(r => ({ attemptId: String(r[0]), at: Number(r[1]) })); },
+  add(o) { photoSheet_().appendRow([o.attemptId, o.at, o.sec, o.kind, o.img]); },
+  count(id) { return this.keys(photoSheet_()).filter(k => k.attemptId === id).length; },
+  list(id) {
+    const sh = photoSheet_(), out = [];
+    this.keys(sh).forEach((k, i) => { if (k.attemptId === id) { const r = sh.getRange(i + 2, 1, 1, 5).getValues()[0]; out.push({ attemptId: k.attemptId, at: k.at, sec: Number(r[2]), kind: String(r[3]), img: String(r[4]) }); } });
+    return out;
+  },
+  remove(pred) {
+    const sh = photoSheet_(), hit = this.keys(sh).map(pred);
+    if (!hit.some(Boolean)) return;
+    sh.insertRowsAfter(sh.getMaxRows(), 1); // Sheets барлық жолды өшіртпейді
+    for (let i = hit.length - 1; i >= 0; i--) if (hit[i]) { let n = 1; while (i > 0 && hit[i - 1]) { i--; n++; } sh.deleteRows(i + 2, n); }
+  }
+};
 
 function db_() {
   const cache = {};
@@ -88,6 +126,6 @@ function db_() {
       if (last > next.length + 1) sh.getRange(next.length + 2, 1, last - next.length - 1, cols(t).length).clearContent();
       next.forEach((o, i) => { o._row = i + 2; }); cache[t] = next;
     },
-    now: () => Date.now(), uuid: () => Utilities.getUuid(), secret: secret_, teacherCode: teacherCode_
+    now: () => Date.now(), uuid: () => Utilities.getUuid(), secret: secret_, teacherCode: teacherCode_, photos: photos_
   };
 }

@@ -134,3 +134,28 @@ test('студенттер тізімі: педагог тек өз тестін
   A.equal(call({ action: 'tUpdateStudent', token: T, target: 'mine', group: 'Б-1' }).visible, true); // осы тестке тіркелген
   A.equal(call({ action: 'tUpdateStudent', token: T2, target: 'other', group: 'Г-9' }).visible, false);
 });
+test('камера: міндетті режим, келісім, белгілер, фото шектері, қолжетімділік, мерзім', () => {
+  const { call, reg, id, T, db } = setup(), S = reg('stud'), S2 = reg('stud2'), T2 = reg('teach2', { role: 'teacher', code: 'CODE' });
+  const img = 'data:image/jpeg;base64,AAAA', shot = (token, attemptId, x) => call(Object.assign({ action: 'photo', token, attemptId, kind: 'start', sec: 1, img }, x));
+  const mode = camera => { const t = call({ action: 'tTest', token: T, id }).test; call({ action: 'tSaveTest', token: T, test: Object.assign(t, { camera, attempts: 0 }) }); };
+  const p0 = call({ action: 'start', token: S, testId: id, cam: 'on' }).attempt; // камерасыз тестте камера қосылмайды
+  A.equal(p0.cam, null); A.throws(() => shot(S, p0.id), /табылмады/); call({ action: 'submit', token: S, attemptId: p0.id });
+  mode(1); A.equal(call({ action: 'home', token: S }).tests[0].camera, 1);
+  A.throws(() => call({ action: 'start', token: S, testId: id }), /камерамен/);
+  const p = call({ action: 'start', token: S, testId: id, cam: 'on' }).attempt; A.equal(p.cam.on, 1); A.ok(p.cam.consent);
+  A.throws(() => call({ action: 'start', token: S, testId: id }), /камерамен/); // жалғастыруда да керек
+  A.ok(shot(S, p.id).ok); A.throws(() => shot(S2, p.id), /табылмады/);
+  for (const x of [{ kind: 'x' }, { img: 'data:text/html;base64,AAAA' }, { img: img + '"onerror=' }, { img: 'data:image/jpeg;base64,' + 'A'.repeat(45000) }]) A.throws(() => shot(S, p.id, x), /Фото қате/);
+  for (let i = 0; i < 29; i++) shot(S, p.id, { kind: 'random' }); A.equal(shot(S, p.id).ok, false); A.equal(db.T.photos.length, 30);
+  call({ action: 'save', token: S, attemptId: p.id, ev: [[5, 'noface'], [9, 'many'], [1, '<b>'], 'x'] }); call({ action: 'save', token: S, attemptId: p.id, ev: [] });
+  call({ action: 'submit', token: S, attemptId: p.id });
+  A.deepEqual(call({ action: 'tStats', token: T }).attempts.find(a => a.id === p.id).cam.ev, [[5, 'noface'], [9, 'many']]);
+  A.equal(call({ action: 'home', token: S }).results[0].percent, 0); // белгі нәтижеге әсер етпейді, тек оқытушыға көрінеді
+  A.equal(call({ action: 'tPhotos', token: T, attemptId: p.id }).photos.length, 30);
+  A.throws(() => call({ action: 'tPhotos', token: T2, attemptId: p.id }), /табылмады/); A.throws(() => call({ action: 'tPhotos', token: S, attemptId: p.id }), /рұқсат/);
+  db.t += Core.GRACE + 1; A.throws(() => shot(S, p.id), /аяқталған/);
+  mode(2); const q = call({ action: 'start', token: S2, testId: id }).attempt; A.equal(q.cam.on, 0); A.throws(() => shot(S2, q.id), /табылмады/);
+  A.equal(call({ action: 'start', token: S2, testId: id, cam: 'on' }).attempt.cam.on, 1); A.ok(shot(S2, q.id).ok); call({ action: 'submit', token: S2, attemptId: q.id });
+  call({ action: 'tDeleteStudent', token: T, target: 'stud2' }); A.equal(db.T.photos.length, 30);
+  db.t += Core.PHOTO_DAYS * 864e5; A.equal(call({ action: 'tPhotos', token: call({ action: 'login', login: 'teach', hash: H.sha('teach') }).token, attemptId: p.id }).photos.length, 0);
+});

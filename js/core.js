@@ -1,19 +1,22 @@
 // =====================================================================
 //  Тест платформасының сервер логикасы.
 //  Дәл осы код Apps Script-те (Code.gs), демо режимде браузерде және Node тесттерінде жүреді.
-//  Сақтау қабаты (db): all, insert, insertMany, update, removeWhere, now, uuid, secret, teacherCode
+//  Сақтау қабаты (db): all, insert, update, replaceWhere, now, uuid, secret, teacherCode,
+//  photos: { add, count, list, remove } — камера фотолары бөлек файлда
 // =====================================================================
 var Core = (function () {
   const MAX_EXITS = 2;          // осынша рет шықса, тест аяқталады
   const GRACE = 120000;         // уақыт біткен соң жауап қабылданатын қосымша мерзім (баяу желі)
   const TOKEN_DAYS = 30;
+  const PHOTO_DAYS = 30, MAX_PHOTOS = 30, MAX_PHOTO = 45000; // сақтау мерзімі; бір талпыныстағы саны; таңба (Sheets ұяшығы 50 000)
+  const CAM_EVENTS = ['noface', 'many', 'off', 'nomodel'], CAM_PHOTOS = ['start', 'random', 'exit'].concat(CAM_EVENTS);
 
   // s — мәтін, n — сан, j — JSON
   const SCHEMA = {
     users: { sheet: 'Пайдаланушылар', cols: { login: 's', role: 's', surname: 's', name: 's', group: 's', created: 's', lastSeen: 's', salt: 's', hash: 's', testId: 's' } },
-    tests: { sheet: 'Тесттер', cols: { id: 's', owner: 's', title: 's', status: 's', minutes: 'n', pass: 'n', attempts: 'n', shuffle: 'n', groups: 'j', sections: 'j', created: 's', updated: 's', pick: 'n' } },
+    tests: { sheet: 'Тесттер', cols: { id: 's', owner: 's', title: 's', status: 's', minutes: 'n', pass: 'n', attempts: 'n', shuffle: 'n', groups: 'j', sections: 'j', created: 's', updated: 's', pick: 'n', camera: 'n' } },
     questions: { sheet: 'Сұрақтар', cols: { id: 's', testId: 's', sec: 's', text: 's', options: 'j', correct: 'j', points: 'n' } },
-    attempts: { sheet: 'Нәтижелер', cols: { id: 's', testId: 's', login: 's', fullname: 's', group: 's', started: 's', endsAt: 's', finished: 's', status: 's', reason: 's', exits: 'n', away: 'n', score: 'n', max: 'n', percent: 'n', passed: 'n', order: 'j', answers: 'j', detail: 'j', extra: 'n' } } // жаңа баған тек соңына қосылады
+    attempts: { sheet: 'Нәтижелер', cols: { id: 's', testId: 's', login: 's', fullname: 's', group: 's', started: 's', endsAt: 's', finished: 's', status: 's', reason: 's', exits: 'n', away: 'n', score: 'n', max: 'n', percent: 'n', passed: 'n', order: 'j', answers: 'j', detail: 'j', extra: 'n', cam: 'j' } } // жаңа баған тек соңына қосылады
   };
 
   const LAT = 'ABCEHKMOPTXYI', CYR = 'АВСЕНКМОРТХУІ';
@@ -160,7 +163,7 @@ var Core = (function () {
       return {
         user: pub(u),
         tests: tests.filter(t => allowed(t, u)).map(t => ({
-          id: t.id, title: t.title, minutes: t.minutes, pass: t.pass, attempts: t.attempts,
+          id: t.id, title: t.title, minutes: t.minutes, pass: t.pass, attempts: t.attempts, camera: t.camera,
           sections: t.sections.map(s => s.name), count: given(t, qs.filter(q => q.testId === t.id).length),
           used: used(mine.filter(a => a.testId === t.id)), active: mine.some(a => a.testId === t.id && a.status === 'active')
         })),
@@ -171,9 +174,29 @@ var Core = (function () {
       const map = {}; qs.forEach(q => map[q.id] = q);
       const secName = {}; test.sections.forEach(s => secName[s.id] = s.name);
       return {
-        id: a.id, title: test.title, maxExits: MAX_EXITS, exits: a.exits, away: a.away, left: Math.max(0, Date.parse(a.endsAt) - db.now()), answers: a.answers,
+        id: a.id, title: test.title, maxExits: MAX_EXITS, exits: a.exits, away: a.away, left: Math.max(0, Date.parse(a.endsAt) - db.now()), elapsed: Math.max(0, Math.round((db.now() - Date.parse(a.started)) / 1000)), cam: a.cam, answers: a.answers,
         questions: a.order.map(([id, perm]) => { const q = map[id]; return { section: secName[q.sec] || '', text: q.text, multi: q.correct.length > 1, options: perm.map(k => q.options[k]) }; })
       };
+    }
+    // camera: 0 — қолданылмайды, 1 — міндетті, 2 — болса қосылады
+    function needCam(test, d) {
+      const on = d.cam === 'on';
+      if (test.camera === 1 && !on) fail('Бұл тест камерамен тапсырылады. Камераны қосып, бетті жаңартып, қайта бастаңыз.');
+      return !!test.camera && on;
+    }
+    // Камера белгілері: [басталғаннан бергі секунд, түрі]. Тізім тек ұзарады, өшірілмейді
+    function cleanEvents(ev) {
+      return ev.filter(x => Array.isArray(x) && CAM_EVENTS.includes(x[1])).slice(0, 60).map(x => [int(x[0], 0, 99999, 0), x[1]]);
+    }
+    function photo(d) {
+      const u = auth(d, 'student'), a = find('attempts', x => x.id === d.attemptId && x.login === u.login);
+      if (!a || !a.cam || !a.cam.on) fail('Талпыныс табылмады.');
+      if (a.status !== 'active' && db.now() > Date.parse(a.finished) + GRACE) fail('Тест аяқталған.');
+      const img = String(d.img || '');
+      if (!CAM_PHOTOS.includes(d.kind) || img.length > MAX_PHOTO || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(img)) fail('Фото қате.');
+      if (db.photos.count(a.id) >= MAX_PHOTOS) return { ok: false };
+      db.photos.add({ attemptId: a.id, at: db.now(), sec: int(d.sec, 0, 99999, 0), kind: d.kind, img });
+      return { ok: true };
     }
     function start(d) {
       const u = auth(d, 'student'), test = find('tests', t => t.id === d.testId);
@@ -183,11 +206,13 @@ var Core = (function () {
       const live = mine.find(a => a.status === 'active');
       if (live) {
         if (expired(live)) return { result: result(finish(live, 'time'), test) };
+        if (needCam(test, d) && live.cam && !live.cam.on) { live.cam.on = 1; live.cam.consent = iso(db.now()); db.update('attempts', live); }
         return { attempt: paper(live, test, qs) };
       }
       if (!allowed(test, u)) fail('Бұл тест сізге ашық емес.');
       if (test.attempts && used(mine) >= test.attempts) fail('Талпыныс саны таусылды.');
       if (!qs.length) fail('Тестте сұрақ жоқ.');
+      const camOn = needCam(test, d);
       // Бөлімдер ретімен, бөлім ішінде сұрақтар мен жауаптар араласады
       const mix = test.shuffle ? shuffle : (x => x);
       const order = [];
@@ -200,7 +225,8 @@ var Core = (function () {
       const a = {
         id: db.uuid(), testId: test.id, login: u.login, fullname: u.surname + ' ' + u.name, group: u.group,
         started: iso(now), endsAt: iso(now + test.minutes * 60000), finished: '', status: 'active', reason: '',
-        exits: 0, away: 0, score: 0, max: 0, percent: 0, passed: 0, order, answers: order.map(() => []), detail: [], extra: 0
+        exits: 0, away: 0, score: 0, max: 0, percent: 0, passed: 0, order, answers: order.map(() => []), detail: [], extra: 0,
+        cam: test.camera ? { on: camOn ? 1 : 0, consent: camOn ? iso(now) : '', ev: [] } : null
       };
       db.insert('attempts', a);
       return { attempt: paper(a, test, qs) };
@@ -211,6 +237,7 @@ var Core = (function () {
       if (a.status === 'active') {
         a.exits = Math.max(a.exits, int(d.exits, 0, 99, 0));
         a.away = Math.max(a.away, int(d.away, 0, 99999, 0));
+        if (a.cam && Array.isArray(d.ev)) { const ev = cleanEvents(d.ev); if (ev.length > a.cam.ev.length) a.cam.ev = ev; }
         if (!expired(a, GRACE) && Array.isArray(d.answers)) a.answers = cleanAnswers(d.answers, a.order);
       }
       return a;
@@ -240,16 +267,16 @@ var Core = (function () {
     function tTests(d) {
       const u = auth(d, 'teacher'), qs = db.all('questions'), at = db.all('attempts');
       return {
-        user: pub(u), groups: groupsOf(),
+        user: pub(u), groups: groupsOf(), photos: true, // photos: сервер камераны қолдайды
         tests: db.all('tests').filter(t => t.owner === u.login).map(t => ({
-          id: t.id, title: t.title, status: t.status, minutes: t.minutes, pass: t.pass, pick: t.pick, groups: t.groups, sections: t.sections.length,
+          id: t.id, title: t.title, status: t.status, minutes: t.minutes, pass: t.pass, pick: t.pick, camera: t.camera, groups: t.groups, sections: t.sections.length,
           count: qs.filter(q => q.testId === t.id).length, attempts: at.filter(a => a.testId === t.id).length
         })).reverse()
       };
     }
     function tTest(d) {
       const t = own(d);
-      return { test: { id: t.id, title: t.title, status: t.status, minutes: t.minutes, pass: t.pass, attempts: t.attempts, pick: t.pick, shuffle: !!t.shuffle, groups: t.groups, sections: t.sections, questions: db.all('questions').filter(q => q.testId === t.id).map(q => ({ id: q.id, sec: q.sec, text: q.text, options: q.options, correct: q.correct, points: q.points })) }, groups: groupsOf() };
+      return { test: { id: t.id, title: t.title, status: t.status, minutes: t.minutes, pass: t.pass, attempts: t.attempts, pick: t.pick, camera: t.camera, shuffle: !!t.shuffle, groups: t.groups, sections: t.sections, questions: db.all('questions').filter(q => q.testId === t.id).map(q => ({ id: q.id, sec: q.sec, text: q.text, options: q.options, correct: q.correct, points: q.points })) }, groups: groupsOf() };
     }
     function noLive(id) {
       if (sweep(db.all('attempts').filter(a => a.testId === id)).some(a => a.status === 'active')) fail('Қазір осы тестті тапсырып жатқан студент бар. Олар аяқтаған соң өзгертіңіз.');
@@ -278,9 +305,10 @@ var Core = (function () {
       if (status === 'open' && !qs.length) fail('Сұрақсыз тестті ашуға болмайды.');
       const groups = []; (x.groups || []).forEach(g => { g = text(g, 30).toUpperCase(); if (groupKey(g) && !groups.some(y => groupKey(y) === groupKey(g))) groups.push(g); });
       const row = Object.assign(old || { id, owner: u.login, created: iso(db.now()) }, {
-        title, status, minutes: int(x.minutes, 1, 300, 20), pass: int(x.pass, 0, 100, 50), attempts: int(x.attempts, 0, 50, 1), pick: int(x.pick, 0, 1000, 0),
+        title, status, minutes: int(x.minutes, 1, 300, 20), pass: int(x.pass, 0, 100, 50), attempts: int(x.attempts, 0, 50, 1), pick: int(x.pick, 0, 1000, 0), camera: int(x.camera, 0, 2, 0),
         shuffle: x.shuffle === false ? 0 : 1, groups, sections, updated: iso(db.now())
       });
+      if (row.camera) db.photos.count(id); // фото файлы студенттер кірмей тұрып жасалады
       db.replaceWhere('questions', q => q.testId === id, qs);
       if (old) db.update('tests', row); else db.insert('tests', row);
       return { id };
@@ -292,8 +320,14 @@ var Core = (function () {
       t.status = d.status; db.update('tests', t);
       return { ok: true };
     }
+    // Нәтижемен бірге оның фотолары да өшеді
+    function dropPhotos(pred) {
+      const ids = new Set(db.all('attempts').filter(a => a.cam && a.cam.on && pred(a)).map(a => a.id));
+      if (ids.size) db.photos.remove(p => ids.has(p.attemptId));
+    }
     function tDeleteTest(d) {
       const t = own(d); noLive(t.id);
+      dropPhotos(a => a.testId === t.id);
       db.replaceWhere('questions', q => q.testId === t.id, []);
       db.replaceWhere('attempts', a => a.testId === t.id, []);
       db.replaceWhere('tests', x => x.id === t.id, []);
@@ -309,7 +343,7 @@ var Core = (function () {
         questions: db.all('questions').filter(q => ids.has(q.testId)).map(q => ({ id: q.id, testId: q.testId, sec: q.sec, text: q.text })),
         attempts: sweep(db.all('attempts').filter(a => ids.has(a.testId))).map(a => {
           const x = users[a.login]; // студенттің қазіргі аты мен тобы
-          return { id: a.id, testId: a.testId, login: a.login, fullname: x ? x.surname + ' ' + x.name : a.fullname, group: x ? x.group : a.group, started: a.started, finished: a.finished, status: a.status, reason: a.reason, exits: a.exits, away: a.away, detail: a.detail, extra: !!a.extra };
+          return { id: a.id, testId: a.testId, login: a.login, fullname: x ? x.surname + ' ' + x.name : a.fullname, group: x ? x.group : a.group, started: a.started, finished: a.finished, status: a.status, reason: a.reason, exits: a.exits, away: a.away, detail: a.detail, extra: !!a.extra, cam: a.cam };
         })
       };
     }
@@ -327,6 +361,7 @@ var Core = (function () {
     }
     function tDeleteAttempt(d) {
       const a = ownAttempt(d);
+      dropPhotos(x => x.id === a.id);
       db.replaceWhere('attempts', x => x.id === a.id, []);
       return { ok: true };
     }
@@ -336,6 +371,10 @@ var Core = (function () {
       const groups = new Set(tests.flatMap(t => t.groups).map(groupKey));
       const took = new Set(db.all('attempts').filter(a => ids.has(a.testId)).map(a => a.login));
       return s => s.role === 'student' && (groups.has(groupKey(s.group)) || ids.has(s.testId) || took.has(s.login));
+    }
+    function tPhotos(d) {
+      const a = ownAttempt(d);
+      return { photos: a.cam && a.cam.on ? db.photos.list(a.id).filter(p => p.at >= db.now() - PHOTO_DAYS * 864e5).map(p => ({ sec: p.sec, kind: p.kind, img: p.img })) : [] };
     }
     function tStudents(d) {
       return { mine: true, students: db.all('users').filter(mineOnly(auth(d, 'teacher'))).map(u => Object.assign(pub(u), { created: u.created, lastSeen: u.lastSeen })) };
@@ -351,15 +390,15 @@ var Core = (function () {
       db.update('users', s); return { ok: true, visible: mineOnly(auth(d, 'teacher'))(s) };
     }
     function tResetPass(d) { const s = student(d); setPass(s, d.hash); db.update('users', s); return { ok: true }; }
-    function tDeleteStudent(d) { const s = student(d); db.replaceWhere('users', u => u.login === s.login, []); return { ok: true }; }
+    function tDeleteStudent(d) { const s = student(d); dropPhotos(a => a.login === s.login); db.replaceWhere('users', u => u.login === s.login, []); return { ok: true }; }
 
-    const actions = { catalog, register, login, changePass, home, start, save, submit, tTests, tTest, tSaveTest, tSetStatus, tDeleteTest, tStats, tAllowRetake, tDeleteAttempt, tStudents, tUpdateStudent, tResetPass, tDeleteStudent };
+    const actions = { catalog, register, login, changePass, home, start, photo, save, submit, tTests, tTest, tSaveTest, tSetStatus, tDeleteTest, tStats, tAllowRetake, tPhotos, tDeleteAttempt, tStudents, tUpdateStudent, tResetPass, tDeleteStudent };
     return function handle(d) {
       if (!d || !Object.prototype.hasOwnProperty.call(actions, d.action)) fail('Белгісіз әрекет.');
       return actions[d.action](d);
     };
   }
 
-  return { create, groupKey, SCHEMA, MAX_EXITS, GRACE };
+  return { create, groupKey, SCHEMA, MAX_EXITS, GRACE, PHOTO_DAYS };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

@@ -21,11 +21,13 @@ var Stats = (function () {
     const hard = data.questions.filter(x => q[x.id]).map(x => ({ text: x.text, n: q[x.id].n, ok: Math.round(q[x.id].ok / q[x.id].n * 100) })).filter(x => x.ok < 100).sort((a, b) => a.ok - b.ok).slice(0, 10);
     return { rows, students: new Set(rows.map(r => r.login)).size, avg: avg(rows.map(r => r.percent)), pass: rows.length ? Math.round(rows.filter(r => r.passed).length / rows.length * 100) : 0, stopped: rows.filter(r => r.reason === 'exit').length, groups: by(r => gk(r.group), r => r.group), sections, hard };
   }
+  // Камера белгілерінің саны; бет тану қосылмағаны күдік емес
+  const flags = a => a.cam && a.cam.on ? a.cam.ev.filter(x => x[1] !== 'nomodel').length : 0;
   function csv(rows, reason) {
     const c = v => { v = String(v === undefined || v === null ? '' : v); if (/^[=+\-@\t]/.test(v)) v = "'" + v; return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    const head = ['Аты-жөні', 'Логин', 'Топ', 'Тест', 'Балл', 'Максимум', 'Пайыз', 'Нәтиже', 'Беттен шығу', 'Сыртта болған (с)', 'Ескерту', 'Аяқталған уақыты'];
-    return '\uFEFF' + [head].concat(rows.map(r => [r.fullname, r.login, r.group, r.title, r.score, r.max, r.percent, r.passed ? 'өтті' : 'өтпеді', r.exits, r.away, reason[r.reason] || '', new Date(r.finished).toLocaleString('ru-RU')])).map(r => r.map(c).join(';')).join('\r\n');
+    const head = ['Аты-жөні', 'Логин', 'Топ', 'Тест', 'Балл', 'Максимум', 'Пайыз', 'Нәтиже', 'Беттен шығу', 'Сыртта болған (с)', 'Ескерту', 'Аяқталған уақыты', 'Камера белгісі'];
+    return '\uFEFF' + [head].concat(rows.map(r => [r.fullname, r.login, r.group, r.title, r.score, r.max, r.percent, r.passed ? 'өтті' : 'өтпеді', r.exits, r.away, reason[r.reason] || '', new Date(r.finished).toLocaleString('ru-RU'), !r.cam ? '' : r.cam.on ? flags(r) : 'камерасыз'])).map(r => r.map(c).join(';')).join('\r\n');
   }
-  return { compute, csv };
+  return { compute, csv, flags };
 })();
 if (typeof module !== 'undefined') module.exports = Stats;

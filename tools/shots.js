@@ -5,8 +5,8 @@ const ROOT = path.join(__dirname, '..'), PORT = 8799, DBG = 9333, W = ms => new 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg' };
 const srv = http.createServer((q, s) => { const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html')); fs.readFile(f, (e, d) => { s.writeHead(e ? 404 : 200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }); s.end(d); }); });
 const SETUP = `(async()=>{ window.W=ms=>new Promise(r=>setTimeout(r,ms)); window.$$=(s,t)=>[...document.querySelectorAll(s)].filter(e=>!t||e.textContent.trim().startsWith(t));
-const T={users:[],tests:[],questions:[],attempts:[]},c=v=>JSON.parse(JSON.stringify(v));let shift=0;
-const db={all:t=>T[t],insert:(t,o)=>T[t].push(c(o)),update:(t,o)=>{const k=t==='users'?'login':'id';T[t][T[t].findIndex(x=>x[k]===o[k])]=c(o)},replaceWhere:(t,p,a)=>{T[t]=T[t].filter(x=>!p(x)).concat(c(a))},now:()=>Date.now()+shift,uuid:()=>crypto.randomUUID(),secret:()=>'s',teacherCode:()=>'C'};
+const T={users:[],tests:[],questions:[],attempts:[]},c=v=>JSON.parse(JSON.stringify(v));let shift=0,P=[];
+const db={all:t=>T[t],insert:(t,o)=>T[t].push(c(o)),update:(t,o)=>{const k=t==='users'?'login':'id';T[t][T[t].findIndex(x=>x[k]===o[k])]=c(o)},replaceWhere:(t,p,a)=>{T[t]=T[t].filter(x=>!p(x)).concat(c(a))},now:()=>Date.now()+shift,uuid:()=>crypto.randomUUID(),secret:()=>'s',teacherCode:()=>'C',photos:{add:o=>P.push(o),count:id=>P.filter(p=>p.attemptId===id).length,list:id=>P.filter(p=>p.attemptId===id),remove:f=>{P=P.filter(p=>!f(p))}}};
 const h=Core.create(db,sha256),rf=window.fetch;window.fetch=async(u,o)=>String(u).includes('script.google')?{json:async()=>{try{return c(h(JSON.parse(o.body)))}catch(e){return{error:e.message}}}}:rf(u,o);
 const H=l=>API.hash(l,'x');window.as=async l=>{await API.enter('login',{login:l,hash:H(l)});App.render();await W(300)};
 await API.enter('register',{role:'teacher',code:'C',surname:'Серікова',name:'Айгүл',login:'aigul',hash:H('aigul')});

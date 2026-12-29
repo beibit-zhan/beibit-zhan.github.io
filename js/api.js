@@ -1,6 +1,8 @@
 // Серверге сұраныс: Apps Script немесе демо режимде осы браузердің өзі
 (function () {
   const URL_ = window.APP_CONFIG.API_URL, KEY = 'tst_session', DB = 'tst_demo_db';
+  let shots = []; // демо режимде фотолар бет жабылғанша ғана сақталады
+  const photos = { add: o => { shots.push(o); }, count: id => shots.filter(p => p.attemptId === id).length, list: id => shots.filter(p => p.attemptId === id), remove: f => { shots = shots.filter(p => !f(p)); } };
   function demo(d) {
     const T = Object.assign({ users: [], tests: [], questions: [], attempts: [] }, JSON.parse(localStorage.getItem(DB) || '{}'));
     const c = v => JSON.parse(JSON.stringify(v)), put = () => localStorage.setItem(DB, JSON.stringify(T));
@@ -8,7 +10,7 @@
       all: t => T[t], insert: (t, o) => { T[t].push(c(o)); put(); },
       update: (t, o) => { const k = t === 'users' ? 'login' : 'id'; T[t][T[t].findIndex(x => x[k] === o[k])] = c(o); put(); },
       replaceWhere: (t, p, add) => { T[t] = T[t].filter(x => !p(x)).concat(c(add)); put(); },
-      now: () => Date.now(), uuid: () => crypto.randomUUID(), secret: () => 'demo', teacherCode: () => 'DEMO'
+      now: () => Date.now(), uuid: () => crypto.randomUUID(), secret: () => 'demo', teacherCode: () => 'DEMO', photos
     };
     return c(Core.create(db, sha256)(d));
   }

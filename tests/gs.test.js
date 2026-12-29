@@ -6,6 +6,7 @@ test('Code.gs толық цикл, Sheets түрлендірулеріне тө�
   const mk = () => { const d = [], f = {}; let max = 5; return { d,
     getLastRow: () => { let n = d.length; while (n && !(d[n - 1] || []).some(x => x !== '' && x !== undefined)) n--; return n; },
     getMaxRows: () => max, insertRowsAfter: (_, n) => { max += n; }, setFrozenRows() { },
+    appendRow(r) { this.getRange(this.getLastRow() + 1, 1, 1, r.length).setValues([r]); }, deleteRows(r, n) { A.ok(n < max - 1, 'барлық жолды өшіруге болмайды'); d.splice(r - 1, n); max -= n; },
     getRange(r, c, h = 1, w = 1) { A.ok(r + h - 1 <= max, 'тор сыртында'); const R = {
       setNumberFormats(m) { m.forEach((x, i) => x.forEach((v, j) => f[(r + i) + ',' + (c + j)] = v)); return R; }, setFontWeight: () => R,
       setValues(m) { A.equal(m.length, h); m.forEach((x, i) => { A.equal(x.length, w); d[r - 1 + i] = d[r - 1 + i] || []; x.forEach((v, j) => {
@@ -14,7 +15,8 @@ test('Code.gs толық цикл, Sheets түрлендірулеріне тө�
       getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => (d[r - 1 + i] || [])[c - 1 + j] ?? '')),
       getValue: () => (d[r - 1] || [])[c - 1] ?? '', clearContent() { for (let i = 0; i < h; i++) d[r - 1 + i] = []; } }; return R; } }; };
   const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => sheets[n] = mk() };
-  const ctx = vm.createContext({ SpreadsheetApp: { getActive: () => ss, flush() { } }, Logger: { log() { } }, LockService: { getScriptLock: () => ({ waitLock() { }, releaseLock() { } }) },
+  const files = {}; let locks = 0;
+  const ctx = vm.createContext({ SpreadsheetApp: { getActive: () => ss, flush() { }, create: n => { const id = 'f' + Object.keys(files).length, sh = mk(); return files[id] = { n, getId: () => id, getSheets: () => [sh] }; }, openById: id => { if (!files[id]) throw new Error('жоқ'); return files[id]; } }, Logger: { log() { } }, LockService: { getScriptLock: () => ({ waitLock() { locks++; }, releaseLock() { } }) },
     Utilities: { getUuid: () => crypto.randomUUID() }, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k], setProperty: (k, v) => props[k] = v }) },
     ContentService: { MimeType: {}, createTextOutput: s => ({ s, setMimeType() { return this; } }) } });
   vm.runInContext(fs.readFileSync(__dirname + '/../apps-script/Code.gs', 'utf8'), ctx);
@@ -43,5 +45,16 @@ test('Code.gs толық цикл, Sheets түрлендірулеріне тө�
   A.equal(call({ action: 'tStats', token: T }).attempts[0].exits, 1);
   A.throws(() => call({ action: 'tDeleteStudent', token: T, target: 'stud' }), /табылмады/); reg('del');
   call({ action: 'tDeleteStudent', token: T, target: 'del' }); A.ok(!users.some(r => r[0] === 'del')); A.ok(call({ action: 'home', token: S1 }).results.length === 1);
+  // камера: фото бөлек файлға, құлыпсыз жазылады; нәтижемен бірге өшеді
+  const ct = call({ action: 'tTest', token: T, id }).test; call({ action: 'tSaveTest', token: T, test: Object.assign(ct, { camera: 1, attempts: 0 }) });
+  const img = 'data:image/jpeg;base64,' + 'A'.repeat(400), c1 = call({ action: 'start', token: S1, testId: id, cam: 'on' }).attempt, was = locks;
+  for (const kind of ['start', 'noface', 'exit']) A.ok(call({ action: 'photo', token: S1, attemptId: c1.id, kind, sec: 7, img }).ok);
+  A.equal(locks, was); A.equal(Object.keys(files).length, 1); A.equal(files.f0.n, 'Тест платформасы: фотолар');
+  call({ action: 'submit', token: S1, attemptId: c1.id, ev: [[7, 'noface']] });
+  A.equal(JSON.stringify(call({ action: 'tPhotos', token: T, attemptId: c1.id }).photos.map(p => [p.sec, p.kind, p.img === img])), '[[7,"start",true],[7,"noface",true],[7,"exit",true]]');
+  A.equal(JSON.stringify(call({ action: 'tStats', token: T }).attempts.find(x => x.id === c1.id).cam.ev), '[[7,"noface"]]');
+  const ph = files.f0.getSheets()[0]; ph.d[1][1] = Date.now() - 31 * 864e5; props.PURGED = ''; // 31 күн бұрынғы фото
+  call({ action: 'catalog' }); A.equal(ph.getLastRow(), 3); A.ok(props.PURGED);
+  call({ action: 'tDeleteAttempt', token: T, attemptId: c1.id }); A.equal(files.f0.getSheets()[0].getLastRow(), 1);
   call({ action: 'tDeleteTest', token: T, id }); A.equal(call({ action: 'tTests', token: T }).tests.length, 0);
 });

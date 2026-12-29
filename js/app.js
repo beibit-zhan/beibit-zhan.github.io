@@ -26,6 +26,7 @@
   }
 
   function auth(msg) {
+    Camera.stop();
     const reg = mode === 'register', t = role === 'teacher';
     root().innerHTML = `<div class="auth">
       <section class="hero"><div class="bubbles" aria-hidden="true">${Array.from({ length: 40 }, (_, i) => `<i class="${[2, 5, 11, 12, 19, 20, 26, 33, 35].includes(i) ? 'on' : ''}"></i>`).join('')}</div>
